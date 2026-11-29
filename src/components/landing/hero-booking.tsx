@@ -22,7 +22,7 @@ import {
 } from "@/components/landing/passenger-field";
 import { TravelTypeField } from "@/components/landing/travel-type-field";
 import { submitQuoteOrder } from "@/lib/orders/client";
-import { earliestArrival, tripSchedule } from "@/lib/orders/arrival-time";
+import { earliestArrival, isPastTravelDate, rigaTravelMinimum, tripSchedule } from "@/lib/orders/arrival-time";
 import type { TripRoute } from "@/lib/places/types";
 import { parsePlanDocument } from "@/lib/plan-document/client";
 import type { ExtractedPlanFields } from "@/lib/plan-document/types";
@@ -457,7 +457,7 @@ export function HeroBooking({
       pickupPlace: draft.pickupPlace,
       dropoffPlace: draft.dropoffPlace,
       dropoff: catalogReturn ? resolvedPickup : resolvedDropoff,
-      departure: draft.departureAt || undefined,
+      departure: excursionDate || draft.departureAt || undefined,
       returnAt: needsReturn
         ? draft.returnAt || derivedEnd || undefined
         : draft.arrivalAt || derivedEnd || undefined,
@@ -479,7 +479,9 @@ export function HeroBooking({
     if (count < 1 || count > BUS_MAX_PASSENGERS) {
       errors.add("passengers");
     }
-    if (!draft.departureAt) errors.add("departureAt");
+    const departure = excursionDate || draft.departureAt;
+    const minimum = rigaTravelMinimum();
+    if (!departure || isPastTravelDate(departure, minimum)) errors.add("departureAt");
 
     if (!isExcursionOrder) {
       if (!travelType) errors.add("travelType");
@@ -491,10 +493,10 @@ export function HeroBooking({
         errors.add("dropoff");
       }
       const canCalculate = Boolean(draft.planDocumentName && routeRequest);
-      if (draft.tripMode === "oneWay" && ((!arrivalAt && !canCalculate) || (arrivalAt && minimumEnd && arrivalAt < minimumEnd))) {
+      if (draft.tripMode === "oneWay" && ((!arrivalAt && !canCalculate) || isPastTravelDate(arrivalAt, minimum) || (arrivalAt && minimumEnd && arrivalAt < minimumEnd))) {
         errors.add("arrivalAt");
       }
-      if (draft.tripMode === "roundTrip" && ((!returnAt && !canCalculate) || (returnAt && minimumEnd && returnAt < minimumEnd))) {
+      if (draft.tripMode === "roundTrip" && ((!returnAt && !canCalculate) || isPastTravelDate(returnAt, minimum) || (returnAt && minimumEnd && returnAt < minimumEnd))) {
         errors.add("returnAt");
       }
     }
@@ -543,6 +545,9 @@ export function HeroBooking({
   const showDestinationFields = displayedTripMode === "oneWay";
   const stopsExpanded = draft.stops.length > 0;
   const formReady = collectErrors().size === 0;
+  const travelMinimum = rigaTravelMinimum();
+  const pastTravelDate = isPastTravelDate(excursionDate || draft.departureAt, travelMinimum) ||
+    (!isExcursionOrder && isPastTravelDate(draft.tripMode === "roundTrip" ? returnAt : arrivalAt, travelMinimum));
 
   const fieldClass = (bad = false) =>
     `h-9 w-full rounded-full border bg-white/95 px-2.5 text-xs text-neutral-900 outline-none placeholder:text-neutral-400 sm:h-10 sm:px-3.5 sm:text-sm ${
@@ -824,6 +829,7 @@ export function HeroBooking({
                   squareCorners
                   label={dictionary.hero.departureAt}
                   value={draft.departureAt}
+                  futureOnly
                   hideLabel
                   invalid={invalid.has("departureAt")}
                   className="h-9 rounded-full sm:h-10"
@@ -881,6 +887,7 @@ export function HeroBooking({
                     squareCorners
                     label={dictionary.hero.departureAt}
                     value={draft.departureAt}
+                    futureOnly
                     hideLabel
                     invalid={invalid.has("departureAt")}
                     className="h-9 rounded-full sm:h-10"
@@ -1030,6 +1037,7 @@ export function HeroBooking({
                       squareCorners
                       label={dictionary.hero.arrivalAt}
                       value={arrivalAt}
+                      futureOnly
                       minuteStep={1}
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
@@ -1053,6 +1061,7 @@ export function HeroBooking({
                       squareCorners
                       label={dictionary.hero.returnAt}
                       value={returnAt}
+                      futureOnly
                       minuteStep={1}
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
@@ -1092,9 +1101,9 @@ export function HeroBooking({
           </div>
         )}
 
-        {invalid.size > 0 ? (
+        {pastTravelDate || invalid.size > 0 ? (
           <p role="alert" className="mt-2 text-[11px] text-red-200">
-            {dictionary.hero.heroMissingFields}
+            {pastTravelDate ? dictionary.hero.pastTravelDate : dictionary.hero.heroMissingFields}
           </p>
         ) : null}
 

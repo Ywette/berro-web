@@ -11,12 +11,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CalendarMonth, calendarDate } from "@/components/ui/calendar-month";
+import { isPastTravelDate, rigaTravelMinimum } from "@/lib/orders/arrival-time";
 
 type DateTimeInputProps = {
   value: string;
   onChange: (value: string) => void;
   name?: string;
   min?: string;
+  futureOnly?: boolean;
   invalid?: boolean;
   className?: string;
   placeholder?: string;
@@ -67,7 +69,8 @@ export function DateTimeInput({
   value,
   onChange,
   name,
-  min,
+  min: suppliedMin,
+  futureOnly = false,
   invalid = false,
   className,
   placeholder = "—",
@@ -81,6 +84,8 @@ export function DateTimeInput({
   const parsed = parseValue(value);
   const now = useMemo(() => new Date(), []);
   const [open, setOpen] = useState(false);
+  const nowMin = futureOnly ? rigaTravelMinimum() : "";
+  const min = suppliedMin && suppliedMin > nowMin ? suppliedMin : nowMin || undefined;
   const [viewYear, setViewYear] = useState(parsed?.year ?? now.getFullYear());
   const [viewMonth, setViewMonth] = useState(parsed?.month ?? now.getMonth() + 1);
   const [draftDate, setDraftDate] = useState<{ year: number; month: number; day: number } | null>(
@@ -99,7 +104,7 @@ export function DateTimeInput({
     if (!open) return;
     const next = parseValue(value);
     const minimum = parseMin(min);
-    if (next) {
+    if (next && (!futureOnly || !isPastTravelDate(value, min))) {
       setViewYear(next.year);
       setViewMonth(next.month);
       setDraftDate({ year: next.year, month: next.month, day: next.day });
@@ -118,7 +123,7 @@ export function DateTimeInput({
       setDraftHour("09");
       setDraftMinute("");
     }
-  }, [open, value, now, min]);
+  }, [open, value, now, min, futureOnly]);
 
   useLayoutEffect(() => {
     if (!open || !rootRef.current) {
@@ -198,13 +203,16 @@ export function DateTimeInput({
 
   function chooseMinute(minute: string) {
     if (!draftDate || isDisabledTime(draftHour, minute)) return;
+    const value = toValue(draftDate.year, draftDate.month, draftDate.day, draftHour, minute);
+    if (futureOnly && isPastTravelDate(value)) return;
     setDraftMinute(minute);
-    onChange(toValue(draftDate.year, draftDate.month, draftDate.day, draftHour, minute));
+    onChange(value);
     setOpen(false);
   }
 
   const display = formatDateTimeDisplay(value);
-  const canConfirmSuggestion = suggestion && (!value || value < suggestion.value);
+  const canConfirmSuggestion = suggestion && (!value || value < suggestion.value) &&
+    (!futureOnly || !isPastTravelDate(suggestion.value, min));
   const minuteOptions = minuteStep === 1 ? MINUTES : FIVE_MINUTE_OPTIONS;
   const dark = appearance === "dark";
 
@@ -236,6 +244,7 @@ export function DateTimeInput({
             aria-label={suggestion.confirmLabel}
             title={suggestion.confirmLabel}
             onClick={() => {
+              if (futureOnly && isPastTravelDate(suggestion.value)) return;
               onChange(suggestion.value);
               setOpen(false);
             }}
@@ -329,7 +338,9 @@ export function DateTimeInput({
                     disabled={!draftDate}
                     onClick={() => {
                       if (!draftDate) return;
-                      onChange(toValue(draftDate.year, draftDate.month, draftDate.day, "00", "00").slice(0, 10));
+                      const date = toValue(draftDate.year, draftDate.month, draftDate.day, "00", "00").slice(0, 10);
+                      if (futureOnly && isPastTravelDate(date)) return;
+                      onChange(date);
                       setOpen(false);
                     }}
                     className="rounded-md border border-chrome-control px-2.5 py-1 text-xs text-ivory hover:bg-chrome-hover disabled:opacity-40"

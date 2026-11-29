@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n/dictionary";
+import { splitRoutePlace } from "@/lib/orders/format-address";
 import { countryName, findCatalogPlace, placeName, searchCatalog } from "./catalog";
 import type { PlaceSuggestion, TripRoute } from "./types";
 
@@ -75,18 +76,22 @@ type Waypoint =
   | { location: { latLng: { latitude: number; longitude: number } } }
   | { address: string };
 
+function routingAddress(label: string) {
+  return splitRoutePlace(label).address ?? label;
+}
+
 function waypoint({ place, label }: Endpoint): Waypoint | null {
   const parsed = parsePlace(place);
   if (parsed?.source === "google") return { placeId: parsed.value };
   const local = parsed ? findCatalogPlace(parsed.value) : null;
   if (local) return { location: { latLng: { latitude: local.lat, longitude: local.lng } } };
-  return label ? { address: label } : null;
+  return label ? { address: routingAddress(label) } : null;
 }
 
 function mapsQuery({ place, label }: Endpoint) {
   const parsed = parsePlace(place);
   const local = parsed?.source === "local" ? findCatalogPlace(parsed.value) : null;
-  const text = local ? `${local.name.en}, ${countryName(local, "en")}` : (label ?? "");
+  const text = local ? `${local.name.en}, ${countryName(local, "en")}` : routingAddress(label ?? "");
   return { text, placeId: parsed?.source === "google" ? parsed.value : null };
 }
 
@@ -181,7 +186,7 @@ function normalizeAddress(value: string) {
 }
 
 async function resolveAddress(endpoint: Endpoint, locale: Locale): Promise<Endpoint> {
-  const label = endpoint.label?.trim();
+  const label = routingAddress(endpoint.label?.trim() ?? "");
   if (!label || parsePlace(endpoint.place)) return endpoint;
 
   const address = normalizeAddress(label);

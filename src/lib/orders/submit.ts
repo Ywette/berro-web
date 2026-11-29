@@ -11,6 +11,7 @@ import { parseLocale } from "@/lib/i18n/locale";
 import { dictionaries } from "@/lib/i18n/dictionary";
 import { getManagedExcursionBySlug } from "@/lib/data/managed-excursions";
 import { pickLocalizedText } from "@/lib/i18n/localized-content";
+import { isPastTravelDate, rigaTravelMinimum } from "@/lib/orders/arrival-time";
 
 export type SubmitQuoteOrderState =
   | { ok: true; order: StaffOrder }
@@ -71,6 +72,10 @@ export async function submitQuoteOrderFromFormData(
   const planFile = fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
 
   const passengers = Number(input.passengers ?? "");
+  const minimum = rigaTravelMinimum();
+  if (isPastTravelDate(input.departure, minimum) || isPastTravelDate(input.returnAt, minimum)) {
+    return { ok: false, error: dictionaries[locale].hero.pastTravelDate };
+  }
   if (!Number.isFinite(passengers) || passengers < 1) {
     return { ok: false, error: "Passenger count is required." };
   }
@@ -91,6 +96,9 @@ export async function submitQuoteOrderFromFormData(
     const excursion = await getManagedExcursionBySlug(input.excursionSlug);
     if (!excursion) {
       return { ok: false, error: dictionaries[locale].excursions.excursionUnavailable };
+    }
+    if (isPastTravelDate(excursion.plannedDate, minimum)) {
+      return { ok: false, error: dictionaries[locale].hero.pastTravelDate };
     }
     input.excursionSlug = excursion.slug;
     input.excursionTitle = pickLocalizedText(excursion.title, locale);

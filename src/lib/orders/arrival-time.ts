@@ -1,5 +1,21 @@
 import { localDateTime, totalWaitingMinutes, type QuoteStop } from "@/lib/orders/stops";
 
+const rigaClock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Riga",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+export function rigaTravelMinimum(now = new Date()) {
+  return rigaClock.format(now).replace(" ", "T");
+}
+
+export function isPastTravelDate(value: string | null | undefined, minimum = rigaTravelMinimum()) {
+  const date = value?.trim();
+  if (!date || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(date)) return false;
+  return date < minimum.slice(0, date.length);
+}
+
 export function tripSchedule(
   departure: string | undefined,
   stops: QuoteStop[],

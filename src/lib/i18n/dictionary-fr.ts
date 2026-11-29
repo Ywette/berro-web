@@ -123,6 +123,7 @@ export const fr: Dictionary = {
     confirmSuggestedTime: "Confirmer l’heure proposée",
     stopDuration: "Durée de l’arrêt (en heures)",
     tripEndTooEarly: "Choisissez une heure d’arrivée ou de retour plus tardive pour cet itinéraire.",
+    pastTravelDate: "Choisissez une date et une heure de voyage à venir.",
     stopTimeConflict: "Un horaire d’arrêt est trop tôt compte tenu du trajet et de l’attente. Vérifiez les horaires des arrêts.",
     returnDate: "Date de retour",
     returnTime: "Heure de retour",

@@ -80,7 +80,7 @@ export async function sendOrderThankYouEmail(order: StaffOrder, input?: QuoteOrd
   ].filter((row): row is [string, string] => Boolean(row[1]));
   const text = [
     greeting, "", t.thanks, t.message, `${t.reference}: ${order.reference}`, "",
-    t.summary, ...(routePoints.length ? [`${t.route}: ${routePoints.join(" → ")}`] : []),
+    t.summary, ...(routePoints.length ? [t.route, routePoints.join("\n\n"), ""] : []),
     ...rows.map(([label, value]) => `${label}: ${value}`), "",
     ...(excursionUrl ? [`${t.excursionLink}: ${excursionUrl}`, ""] : []),
     t.contact, "", t.regards, t.team, "berro@berro.lv",

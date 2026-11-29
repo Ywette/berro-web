@@ -370,6 +370,7 @@ export function QuoteCard({
           <DateTimeInput
             name="departureAt"
             value={departureAt}
+            futureOnly
             invalid={invalid.has("departure")}
             onChange={(value) => {
               setDepartureAt(value);
@@ -401,6 +402,7 @@ export function QuoteCard({
             name="returnAt"
             value={returnAt}
             min={departureAt || undefined}
+            futureOnly
             invalid={invalid.has("return")}
             onChange={(value) => {
               setReturnAt(value);

@@ -2,6 +2,7 @@ import { isValidContactPhone, sanitizeContactPhone } from "@/lib/contact/validat
 import { tripDurationDays } from "@/lib/orders/trip-duration";
 import { decodeStops, totalWaitingMinutes } from "@/lib/orders/stops";
 import { isOrderStatus, type StaffOrder } from "@/types/dashboard";
+import { isPastTravelDate, rigaTravelMinimum } from "@/lib/orders/arrival-time";
 
 export const SESSION_ORDERS_KEY = "berro-crm-demo-orders";
 export const ORDER_REQUEST_NOTES_MAX_LENGTH = 2000;
@@ -80,11 +81,12 @@ export function quoteFieldErrors(
   if (!/^\d+$/.test(passengers) || count < 1 || count > 80) errors.push("passengers");
 
   const departure = travelDate(input.departure);
-  if (!departure) errors.push("departure");
+  const minimum = rigaTravelMinimum();
+  if (!departure || isPastTravelDate(input.departure, minimum)) errors.push("departure");
 
   if (input.returnAt?.trim()) {
     const returning = travelDate(input.returnAt);
-    if (!returning || (departure && returning < departure)) errors.push("return");
+    if (!returning || isPastTravelDate(input.returnAt, minimum) || (departure && returning < departure)) errors.push("return");
   }
 
   return errors;

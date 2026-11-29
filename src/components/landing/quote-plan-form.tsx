@@ -716,6 +716,7 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
                     }
                   >
                     <DateTimeInput
+                      futureOnly
                       value={index > 0 && index < points.length - 1
                         ? point.departureAt || ""
                         : index === points.length - 1 && stopsFromPlan && !point.time
