@@ -5,6 +5,7 @@ import { quoteTripKinds } from "@/lib/quote-trips";
 import { isQuoteTravelType, quoteTravelTypes } from "@/lib/quote-travel-types";
 import { isQuoteHeardAboutSource, quoteHeardAboutSources } from "@/lib/quote-heard-about";
 import { ORDER_REQUEST_NOTES_MAX_LENGTH } from "@/lib/orders/session-orders";
+import { splitRoutePlace } from "@/lib/orders/format-address";
 
 const openaiUrl = "https://api.openai.com/v1/chat/completions";
 const defaultModel = "gpt-4o-mini";
@@ -70,11 +71,13 @@ export async function extractPlanFieldsWithAi(
               "Field mapping:",
               '- pickup = journey start place / "Izbraukšana no" / from / origin / first departure point',
               '- dropoff = journey finish place / "Galamērķis" / final destination of the listed itinerary',
-              '- For pickup, dropoff, and every stop or returnPickup, the written street address is the authoritative routing location even when it conflicts with a venue name. If both are stated, write "Venue name (full street address, city, country if stated)". Preserve the full street name and house number. If only an address is stated, return that address alone. If only a venue name is stated, keep it and do not guess an address.',
+              '- Extract pickupAddress, dropoffAddress, and address on every stop or returnPickup independently of its venue name. A standalone address line immediately following a venue belongs to that venue, even across blank lines or bold Markdown, and is not a separate visit. Use the written street name, house number, locality and country if stated. The address field contains the address only. Keep the venue name separately in pickup, dropoff or name; if no street address is written, keep the specific venue or motorway rest area name and preserve road, kilometre and side-of-road details. Never guess a street address.',
+              '- Examples: the line following "Rīgas Kultūru vidusskola" is "Ganību dambis 7, Rīga", so pickupAddress is "Ganību dambis 7, Rīga". For "Viesnīca" followed by "Bulwarowa 35a, Kraków", use address "Bulwarowa 35a, Kraków"; do not leave it as "Viesnīca" and do not reuse that address for a later hotel with an explicitly different address.',
               "- Read the itinerary from start to finish in document order.",
-              '- stops = ordered intermediate visits as [{"name":"...","arrivalAt":null,"departureAt":null,"waitMinutes":null}]. Record arrival and onward departure at the stop separately. A guest pickup, boarding, or return departure at an intermediate venue is that stop’s departureAt. Only extract waitMinutes if explicitly stated. Keep separate repeated visits in order. Preserve full written addresses alongside place names.',
+              '- stops = ordered intermediate visits as [{"name":"...","address":null,"arrivalAt":null,"departureAt":null,"departureIsFixed":false,"waitMinutes":null}]. Each numbered venue is one visit. Discard repeated numbering and "Plānotais laiks ceļā" lines as formatting, not stops. Carry each date heading forward to subsequent clock times until the next date heading. Preserve separate visits with the same address on different days. Use explicit dates in the itinerary before inferring dates.',
+              '- Imported form-style rows often list a calculated onward time equal to arrival plus the listed wait (including zero). Leave departureAt null for that calculated time so the application can recompute it. Set departureIsFixed true and keep departureAt only for an independently stated time when passengers must board or the bus must leave. Preserve the initial pickup departure and explicitly stated final arrival.',
               '- For a break with no named physical location, such as "Čuru pauze", include a stop with its label, withoutLocation:true, and the stated waitMinutes or null if unknown. Keep each break as a separate item, even when labels repeat. A named venue like Rakvere Sports Centre is a physical stop even without a street address.',
-              '- returnsToPickup = true if the document explicitly says passengers return to the original pickup, including "atpakaļ uz to pašu izbraukšanas vietu". Then copy the entire pickup value into dropoff, including its address. The first destination is an intermediate stop even if the vehicle leaves it between drop-off and collection.',
+              '- returnsToPickup = true if the document explicitly says passengers return to the original pickup, including "atpakaļ uz to pašu izbraukšanas vietu", or if the final numbered visit has the same written address as the first. Then copy pickup and pickupAddress into dropoff and dropoffAddress. The first destination is an intermediate stop even if the vehicle leaves it between drop-off and collection.',
               '- returnPickup = for a return to the original pickup, separately extract the intermediate venue where guests board to go back and its scheduled departureAt, using the same object shape as a stop. Also include that venue in stops in travel order. Use null for returnPickup if there is no separate return boarding venue.',
               '- departure = trip start date-time at pickup',
               '- returnAt = explicitly stated final arrival at dropoff only. Leave null if unknown. Never copy the departure from the last stop into returnAt. The application calculates missing arrivals and waiting from Google driving times and stop schedules.',
@@ -91,7 +94,7 @@ export async function extractPlanFieldsWithAi(
           },
           {
             role: "user",
-            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"company":null,"email":null,"phone":null,"travelType":null,"travelTypeDetail":null,"heardAbout":null,"heardAboutDetail":null,"waterRequested":null,"requestNotes":null,"pickup":null,"dropoff":null,"departure":null,"returnsToPickup":null,"returnPickup":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
+            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"company":null,"email":null,"phone":null,"travelType":null,"travelTypeDetail":null,"heardAbout":null,"heardAboutDetail":null,"waterRequested":null,"requestNotes":null,"pickup":null,"pickupAddress":null,"dropoff":null,"dropoffAddress":null,"departure":null,"returnsToPickup":null,"returnPickup":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
           },
         ],
       }),
@@ -172,9 +175,9 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
   const phone = cleanPhone(raw.phone);
   if (phone) fields.phone = phone;
 
-  const pickup = cleanText(raw.pickup, 240);
+  const pickup = planLocation(raw.pickup, raw.pickupAddress).label;
   if (pickup) fields.pickup = pickup;
-  const dropoff = raw.returnsToPickup === true && pickup ? pickup : cleanText(raw.dropoff, 240);
+  const dropoff = raw.returnsToPickup === true && pickup ? pickup : planLocation(raw.dropoff, raw.dropoffAddress).label;
   if (dropoff) fields.dropoff = dropoff;
 
   const departure = normalizeWhen(raw.departure);
@@ -196,33 +199,35 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
     const name = normalizePlace(returnPickup.name);
     const existing = stops.findLast((stop) => {
       const stopName = normalizePlace(stop.name);
-      return stopName === name || stopName.startsWith(`${name} `) || name.startsWith(`${stopName} `);
+      const sameVenue = stop.venue && returnPickup.venue && normalizePlace(stop.venue) === normalizePlace(returnPickup.venue);
+      return stopName === name || stopName.startsWith(`${name} `) || name.startsWith(`${stopName} `) ||
+        (sameVenue && (!stop.address || !returnPickup.address));
     });
     if (existing) {
-      existing.departureAt ??= returnPickup.departureAt;
+      if (returnPickup.address && !existing.address) {
+        existing.address = returnPickup.address;
+        existing.name = returnPickup.name;
+      }
+      if (returnPickup.departureIsFixed && returnPickup.departureAt) {
+        existing.departureAt = returnPickup.departureAt;
+        existing.departureIsFixed = true;
+      } else {
+        existing.departureAt ??= returnPickup.departureAt;
+      }
     } else {
       stops.push(returnPickup);
     }
   }
-  if (stops.length) fields.stops = stops;
   const lastStop = stops.findLast((stop) => !stop.withoutLocation);
-  const sourceStops = Array.isArray(raw.stops) ? raw.stops : [];
-  const sourceLastStop = sourceStops.findLast((stop) =>
-    stop && typeof stop.name === "string" && stop.withoutLocation !== true && !isUnlocatedPause(stop.name));
-  const departureIsFixed = sourceLastStop?.departureIsFixed === true ||
-    (raw.returnPickup as Record<string, unknown> | null)?.departureIsFixed === true;
-  if (lastStop && pickup && dropoff && normalizePlace(pickup) === normalizePlace(dropoff) &&
-      !departureIsFixed && lastStop.arrivalAt && lastStop.departureAt &&
-      typeof lastStop.waitMinutes === "number" && lastStop.waitMinutes > 0 && lastStop.waitMinutes <= 60) {
-    const arrival = Date.parse(`${lastStop.arrivalAt}:00Z`);
-    const departure = Date.parse(`${lastStop.departureAt}:00Z`);
-    const finalArrival = Date.parse(`${localDateTime(returnAt)}:00Z`);
-    if (departure - arrival === lastStop.waitMinutes * 60_000 && finalArrival - departure >= 86_400_000) {
-      delete lastStop.departureAt;
-    }
-  }
   if (returnAt && (returnAt !== lastStop?.departureAt || lastStop.name === dropoff)) {
     fields.returnAt = returnAt;
+  }
+  if (stops.length) {
+    fields.stops = stops.map(({ name, arrivalAt, departureAt, departureIsFixed, waitMinutes, withoutLocation }) => {
+      const generatedDeparture = !departureIsFixed && arrivalAt && departureAt &&
+        Date.parse(`${departureAt}:00Z`) - Date.parse(`${arrivalAt}:00Z`) === waitMinutes * 60_000;
+      return { name, arrivalAt, departureAt: generatedDeparture ? undefined : departureAt, waitMinutes, withoutLocation };
+    });
   }
 
   const otherWaiting = Number(raw.otherWaitingMinutes);
@@ -238,21 +243,29 @@ function normalizePlace(value: string) {
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+function planLocation(name: unknown, explicitAddress: unknown) {
+  const venue = cleanText(name, 240);
+  const address = cleanText(explicitAddress, 240) ?? (venue ? splitRoutePlace(venue).address : undefined);
+  return { venue, address, label: address ?? venue };
+}
+
 function sanitizeStops(value: unknown) {
   if (!Array.isArray(value)) return undefined;
-  const stops: NonNullable<ExtractedPlanFields["stops"]> = [];
+  const stops: (NonNullable<ExtractedPlanFields["stops"]>[number] & {
+    venue?: string; address?: string; departureIsFixed: boolean; waitMinutes: number;
+  })[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
-    const name = cleanText(row.name, 240);
+    const { venue, address, label: name } = planLocation(row.name, row.address);
     if (!name) continue;
-    const withoutLocation = row.withoutLocation === true || isUnlocatedPause(name);
+    const withoutLocation = !address && (row.withoutLocation === true || isUnlocatedPause(name));
     const wait = row.waitMinutes;
     const waitMinutes = typeof wait === "number" && wait >= 0 && wait <= 24 * 60
       ? Math.round(wait) : withoutLocation ? DEFAULT_STOP_WAIT_MINUTES : 0;
     const arrivalAt = localDateTime(normalizeWhen(row.arrivalAt));
     const departureAt = localDateTime(normalizeWhen(row.departureAt));
-    stops.push({ name, waitMinutes, arrivalAt, departureAt, withoutLocation });
+    stops.push({ name, venue, address, waitMinutes, arrivalAt, departureAt, withoutLocation, departureIsFixed: row.departureIsFixed === true });
   }
   return stops.length > 0 ? stops : undefined;
 }

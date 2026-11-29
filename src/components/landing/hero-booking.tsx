@@ -26,7 +26,7 @@ import {
 } from "@/components/landing/passenger-field";
 import { TravelTypeField } from "@/components/landing/travel-type-field";
 import { submitQuoteOrder } from "@/lib/orders/client";
-import { earliestArrival, isPastTravelDate, rigaTravelMinimum, tripSchedule } from "@/lib/orders/arrival-time";
+import { earliestArrival, isPastTravelDate, rigaTravelMinimum, sameDayScheduledLegs, tripSchedule } from "@/lib/orders/arrival-time";
 import { sameRouteLocation } from "@/lib/orders/format-address";
 import { formatDuration } from "@/lib/quote";
 import type { TripRoute } from "@/lib/places/types";
@@ -260,8 +260,8 @@ export function HeroBooking({
   const [scheduleChanged, setScheduleChanged] = useState(false);
   const routePending = Boolean(routeRequest && routeResult?.request !== routeRequest);
   const route = routeRequest && routeResult?.request === routeRequest ? routeResult.route : null;
-  const stopDrivingMinutes = new Map(locatedStops.map((stop, index) => [stop.id, route?.legMinutes?.[index]]));
-  const finalDrivingMinutes = route?.legMinutes?.[locatedStops.length];
+  const unconfirmed = new Set(route?.unconfirmedWaypoints ?? []);
+  const stopRouteIndexes = new Map(locatedStops.map((stop, index) => [stop.id, index]));
   const drivingMinutes = noDriving ? 0 : route?.durationMinutes ?? null;
   const routeTimeUnavailable = Boolean(routeRequest && !routePending && drivingMinutes === null);
   const fixedArrival = draft.tripMode === "roundTrip" ? draft.returnAt : draft.arrivalAt;
@@ -276,6 +276,8 @@ export function HeroBooking({
     ? minimumEnd : undefined;
   const arrivalAt = scheduleChanged ? recalculatedEnd || "" : recalculatedEnd || draft.arrivalAt || autoArrival || "";
   const returnAt = scheduleChanged ? recalculatedEnd || "" : recalculatedEnd || draft.returnAt || autoArrival || "";
+  const plannedLegs = sameDayScheduledLegs(draft.departureAt, schedule.stops, draft.tripMode === "roundTrip" ? returnAt : arrivalAt);
+  const drivingLegs = route?.legMinutes ?? route?.partialLegMinutes;
   const dayDividers = routeDayDividers([
     { departureAt: draft.departureAt },
     ...draft.stops.map((stop) => scheduledStops.get(stop.id) ?? {}),
@@ -609,6 +611,15 @@ export function HeroBooking({
     `h-9 w-full rounded-full border bg-white/95 px-2.5 text-xs text-neutral-900 outline-none placeholder:text-neutral-400 sm:h-10 sm:px-3.5 sm:text-sm ${
       bad ? "field-error-blink" : "border-transparent"
     }`;
+  function legDuration(index: number) {
+    const driving = drivingLegs?.[index];
+    const minutes = driving ?? plannedLegs[index];
+    return {
+      label: driving != null ? dictionary.quote.drivingTime : dictionary.quote.plannedDrivingTime,
+      duration: formatDuration(minutes ?? null, dictionary.locale),
+    };
+  }
+  const finalLegDuration = legDuration(locatedStops.length);
 
   const shellClass =
     variant === "panel"
@@ -889,7 +900,8 @@ export function HeroBooking({
                     defaultText={draft.pickup}
                     defaultPlaceId={draft.pickupPlace}
                     required={false}
-                    inputClassName={fieldClass(invalid.has("pickup"))}
+                    invalid={invalid.has("pickup") || unconfirmed.has("pickup")}
+                    inputClassName={fieldClass(invalid.has("pickup") || unconfirmed.has("pickup"))}
                     onPlaceChange={(value, placeId) => {
                       patchDraft({ pickup: value, pickupPlace: placeId, ...(showReturnFields ? { dropoff: value, dropoffPlace: placeId } : {}) });
                       clearFieldError(setInvalid, "pickup", "dropoff");
@@ -912,6 +924,9 @@ export function HeroBooking({
                     }}
                   />
                 </div>
+                {unconfirmed.has("pickup") && (
+                  <p className="col-start-2 col-span-2 pt-1 text-xs text-champagne">{dictionary.hero.confirmRouteAddress}</p>
+                )}
               </div>
 
               <div className="hero-route-reveal" data-open={stopsExpanded ? "true" : "false"}>
@@ -924,16 +939,19 @@ export function HeroBooking({
                     >
                       {draft.stops.map((stop, index) => {
                         const scheduled = scheduledStops.get(stop.id);
-                        const legDuration = stopDrivingMinutes.get(stop.id);
+                        const routeIndex = stopRouteIndexes.get(stop.id);
+                        const incomingLeg = routeIndex === undefined ? null : legDuration(routeIndex);
+                        const addressUnconfirmed = routeIndex !== undefined && unconfirmed.has(routeIndex);
                         const { before, beforeDeparture } = dayDividers[index + 1];
                         return (
                           <div
                             key={stop.id}
                             className="grid grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_2.25rem] items-center gap-x-2"
                           >
-                            {legDuration != null && (
-                              <BookingLegDuration className="col-span-full" label={dictionary.quote.drivingTime}
-                                duration={formatDuration(legDuration, dictionary.locale)} />
+                            {incomingLeg && (incomingLeg.duration || (routeRequest && !routePending)) && (
+                              <BookingLegDuration className="col-span-full"
+                                label={incomingLeg.duration ? incomingLeg.label : dictionary.quote.drivingTime}
+                                duration={incomingLeg.duration ?? dictionary.hero.legTimeUnavailable} />
                             )}
                             {before && <RouteDayDivider date={before} className="col-span-full pl-9" />}
                             <RouteMarker kind="stop" />
@@ -944,7 +962,8 @@ export function HeroBooking({
                               defaultText={stop.place}
                               defaultPlaceId={stop.placeId}
                               required={false}
-                              inputClassName={fieldClass()}
+                              invalid={addressUnconfirmed}
+                              inputClassName={fieldClass(addressUnconfirmed)}
                               onPlaceChange={(place, placeId) => {
                                 patchDraft({
                                   stops: draft.stops.map((item) =>
@@ -962,7 +981,8 @@ export function HeroBooking({
                                 aria-label={`${dictionary.hero.stopPlaceholder} ${index + 1} · ${dictionary.hero.stopDuration}`}
                                 placeholder={stopDurationPlaceholder}
                                 value={stop.duration}
-                                className={`${fieldClass()} pr-8 sm:pr-8`}
+                                aria-invalid={scheduled?.timingConflict || undefined}
+                                className={`${fieldClass(scheduled?.timingConflict)} pr-8 sm:pr-8`}
                                 onChange={(event) => {
                                   const duration = event.target.value;
                                   if (!/^(?:\d{1,2}(?:[.,]\d{0,2})?)?$/.test(duration) ||
@@ -987,37 +1007,35 @@ export function HeroBooking({
                               −
                             </button>
                             <p className="col-span-3 col-start-2 text-xs text-ivory/75">
-                              {scheduled?.withoutLocation !== false
+                              {addressUnconfirmed ? dictionary.hero.confirmRouteAddress
+                                : scheduled?.withoutLocation !== false
                                 ? dictionary.hero.pauseWithoutLocation
                                 : dictionary.hero.pauseWithLocation}
                             </p>
-                            {stop.place.trim() && !scheduled?.withoutLocation && (
-                              <div className={`col-start-2 col-span-3 grid grid-cols-1 items-end gap-2 ${beforeDeparture ? "" : "sm:grid-cols-2"}`}>
-                                <div className="text-xs text-ivory/75">
-                                  <DateTimeField
-                                    label={dictionary.hero.arrivalAt}
-                                    value={scheduled?.arrivalAt || ""}
-                                    minuteStep={1}
-                                    min={scheduled?.earliestArrivalAt}
-                                    onChange={(arrivalAt) => patchDraft({
-                                      stops: draft.stops.map((item) => item.id === stop.id ? { ...item, arrivalAt } : item),
-                                    })}
-                                  />
-                                  <p>{dictionary.hero.stopDuration} · {scheduled?.arrivalAt && scheduled.departureAt ? formatWaitingHours(scheduled.waitMinutes) : "—"}</p>
-                                </div>
-                                {beforeDeparture && <RouteDayDivider date={beforeDeparture} />}
-                                <DateTimeField
-                                  label={dictionary.hero.departureAt}
-                                  value={stop.departureAt || scheduled?.departureAt || ""}
-                                  minuteStep={1}
-                                  min={scheduled?.earliestDepartureAt}
-                                  onChange={(departureAt) => {
-                                    patchDraft({
-                                      stops: draft.stops.map((item) => item.id === stop.id ? { ...item, departureAt } : item),
-                                    });
-                                  }}
-                                />
+                            {addressUnconfirmed && (
+                              <button type="button" className="col-span-3 col-start-2 w-fit py-1 text-xs text-champagne underline"
+                                onClick={() => patchDraft({
+                                  stops: draft.stops.map((item) => item.id === stop.id ? { ...item, withoutLocation: true } : item),
+                                })}>
+                                {dictionary.hero.useUnlocatedPause}
+                              </button>
+                            )}
+                            {scheduled?.timingConflict && (
+                              <div className="col-span-3 col-start-2 space-y-1 text-xs text-champagne">
+                                <p>{dictionary.hero.departureBeforeReady(
+                                  formatDateTimeDisplay(scheduled.departureAt ?? ""),
+                                  formatDateTimeDisplay(scheduled.earliestDepartureAt ?? ""),
+                                )}</p>
+                                <button type="button" className="underline"
+                                  onClick={() => patchDraft({
+                                    stops: draft.stops.map((item) => item.id === stop.id ? { ...item, departureAt: undefined } : item),
+                                  })}>
+                                  {dictionary.hero.recalculateStopDeparture}
+                                </button>
                               </div>
+                            )}
+                            {beforeDeparture && (
+                              <RouteDayDivider date={beforeDeparture} className="col-start-2 col-span-3" />
                             )}
                           </div>
                         );
@@ -1025,12 +1043,11 @@ export function HeroBooking({
                     </div>
                   ) : null}
                 </div>
-                {schedule.conflict && <p role="alert" className="pl-9 text-sm text-champagne">{dictionary.hero.stopTimeConflict}</p>}
               </div>
 
-              {finalDrivingMinutes != null && (showDestinationFields || showReturnFields) && (
-                <BookingLegDuration label={dictionary.quote.drivingTime}
-                  duration={formatDuration(finalDrivingMinutes, dictionary.locale)} />
+              {(finalLegDuration.duration || (routeRequest && !routePending)) && (showDestinationFields || showReturnFields) && (
+                <BookingLegDuration label={finalLegDuration.duration ? finalLegDuration.label : dictionary.quote.drivingTime}
+                  duration={finalLegDuration.duration ?? dictionary.hero.legTimeUnavailable} />
               )}
               {finalDayDivider && (showDestinationFields || showReturnFields) && (
                 <RouteDayDivider date={finalDayDivider} className="pl-9" />
@@ -1050,7 +1067,8 @@ export function HeroBooking({
                     defaultText={draft.dropoff}
                     defaultPlaceId={draft.dropoffPlace}
                     required={false}
-                    inputClassName={fieldClass(invalid.has("dropoff"))}
+                    invalid={invalid.has("dropoff") || unconfirmed.has("dropoff")}
+                    inputClassName={fieldClass(invalid.has("dropoff") || unconfirmed.has("dropoff"))}
                     onPlaceChange={(value, placeId) => {
                       patchDraft({ dropoff: value, dropoffPlace: placeId });
                       clearFieldError(setInvalid, "pickup", "dropoff");
@@ -1122,7 +1140,8 @@ export function HeroBooking({
           </div>
         )}
 
-        {routeTimeUnavailable && <p role="status" className="mt-2 text-xs text-champagne">{dictionary.hero.routeTimeUnavailable}</p>}
+        {unconfirmed.has("dropoff") && <p className="mt-2 text-xs text-champagne">{dictionary.hero.confirmRouteAddress}</p>}
+        {routeTimeUnavailable && unconfirmed.size === 0 && <p role="status" className="mt-2 text-xs text-champagne">{dictionary.hero.routeTimeUnavailable}</p>}
         {pastTravelDate || invalid.size > 0 ? (
           <p role="alert" className="mt-2 text-[11px] text-red-200">
             {pastTravelDate ? dictionary.hero.pastTravelDate : dictionary.hero.heroMissingFields}
