@@ -242,14 +242,14 @@ export function HeroBooking({
   const scheduledStops = new Map(schedule.stops.map((stop) => [stop.id, stop]));
   const autoArrival = draft.planDocumentName && !schedule.conflict ? schedule.arrivalAt : undefined;
   const minimumEnd = schedule.minimumArrivalAt ?? earliestArrival(draft.departureAt, drivingMinutes, quoteStops, draft.otherWaitingMinutes);
-  const recalculatedEnd = departureChanged && !schedule.conflict && drivingMinutes !== null
-    ? schedule.minimumArrivalAt : undefined;
+  const arrivalTooEarly = minimumEnd && fixedArrival && fixedArrival < minimumEnd;
+  const recalculatedEnd = (departureChanged || arrivalTooEarly) && !schedule.conflict && drivingMinutes !== null
+    ? minimumEnd : undefined;
   const arrivalAt = recalculatedEnd || draft.arrivalAt || autoArrival || "";
   const returnAt = recalculatedEnd || draft.returnAt || autoArrival || "";
   const minimumPlaceholder = drivingMinutes !== null && minimumEnd
     ? formatDateTimeDisplay(minimumEnd)
     : undefined;
-  const earliestEndLabel = minimumPlaceholder ? `${dictionary.hero.earliestTripEnd} ${minimumPlaceholder}` : undefined;
   const stopDurationPlaceholder = formatWaitingHours(DEFAULT_STOP_WAIT_MINUTES);
   const suggestedEnd = minimumPlaceholder && minimumEnd
     ? { value: minimumEnd, confirmLabel: dictionary.hero.confirmSuggestedTime, pending: Boolean(recalculatedEnd) }
@@ -493,7 +493,6 @@ export function HeroBooking({
     if (!departure || isPastTravelDate(departure, minimum)) errors.add("departureAt");
 
     if (!isExcursionOrder) {
-      if (recalculatedEnd) errors.add(draft.tripMode === "roundTrip" ? "returnAt" : "arrivalAt");
       if (!travelType) errors.add("travelType");
       if (travelType === "other" && travelTypeDetail.trim().length < 2) {
         errors.add("travelTypeOther");
@@ -515,7 +514,7 @@ export function HeroBooking({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (schedule.conflict) return;
+    if (schedule.conflict || recalculatedEnd) return;
     const errors = collectErrors();
     if (errors.size > 0) {
       setInvalid(errors);
@@ -553,7 +552,7 @@ export function HeroBooking({
   const showReturnFields = displayedTripMode === "roundTrip";
   const showDestinationFields = displayedTripMode === "oneWay";
   const stopsExpanded = draft.stops.length > 0;
-  const formReady = collectErrors().size === 0;
+  const formReady = !recalculatedEnd && collectErrors().size === 0;
   const travelMinimum = rigaTravelMinimum();
   const pastTravelDate = isPastTravelDate(excursionDate || draft.departureAt, travelMinimum) ||
     (!isExcursionOrder && isPastTravelDate(draft.tripMode === "roundTrip" ? returnAt : arrivalAt, travelMinimum));
@@ -1059,7 +1058,7 @@ export function HeroBooking({
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
                       suggestion={suggestedEnd}
-                      aria-label={earliestEndLabel ? `${dictionary.hero.arrivalAt}. ${earliestEndLabel}` : undefined}
+                      aria-label={recalculatedEnd ? `${dictionary.hero.arrivalAt} ${minimumPlaceholder}` : undefined}
                       hideLabel
                       invalid={invalid.has("arrivalAt")}
                       className="h-9 rounded-full sm:h-10"
@@ -1069,9 +1068,6 @@ export function HeroBooking({
                         clearFieldError(setInvalid, "arrivalAt");
                       }}
                     />
-                    {earliestEndLabel && (recalculatedEnd || (draft.arrivalAt && minimumEnd && draft.arrivalAt < minimumEnd)) && (
-                      <p className="mt-1 text-xs text-champagne">{earliestEndLabel}</p>
-                    )}
                   </div>
                 ) : (
                   <div className={invalid.has("returnAt") ? "relative z-40 overflow-visible" : ""}>
@@ -1084,7 +1080,7 @@ export function HeroBooking({
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
                       suggestion={suggestedEnd}
-                      aria-label={earliestEndLabel ? `${dictionary.hero.returnAt}. ${earliestEndLabel}` : undefined}
+                      aria-label={recalculatedEnd ? `${dictionary.hero.returnAt} ${minimumPlaceholder}` : undefined}
                       hideLabel
                       invalid={invalid.has("returnAt")}
                       className="h-9 rounded-full sm:h-10"
@@ -1094,9 +1090,6 @@ export function HeroBooking({
                         clearFieldError(setInvalid, "returnAt");
                       }}
                     />
-                    {earliestEndLabel && (recalculatedEnd || (draft.returnAt && minimumEnd && draft.returnAt < minimumEnd)) && (
-                      <p className="mt-1 text-xs text-champagne">{earliestEndLabel}</p>
-                    )}
                   </div>
                 )}
               </div>
@@ -1122,14 +1115,13 @@ export function HeroBooking({
 
         {pastTravelDate || invalid.size > 0 ? (
           <p role="alert" className="mt-2 text-[11px] text-red-200">
-            {pastTravelDate ? dictionary.hero.pastTravelDate : recalculatedEnd
-              ? dictionary.hero.confirmSuggestedTime : dictionary.hero.heroMissingFields}
+            {pastTravelDate ? dictionary.hero.pastTravelDate : dictionary.hero.heroMissingFields}
           </p>
         ) : null}
 
         <button
           type="submit"
-          disabled={readingPlan}
+          disabled={readingPlan || Boolean(recalculatedEnd)}
           className={`order-button mt-3 w-full shrink-0 text-xs sm:text-sm ${formReady ? "field-ready-glow" : ""}`}
         >
           {dictionary.hero.getOffer}
