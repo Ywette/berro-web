@@ -7,9 +7,7 @@ import { useRouter } from "next/navigation";
 import { manageOrder, setOrderCancelled, updateOrderAssignments, updateOrderStatus } from "@/actions/manage-orders";
 import { OrderEditor } from "./order-editor";
 import { OrderCalculationForm } from "./order-calculation";
-import { mergeOrdersWithSession, readSessionOrders, writeSessionOrders } from "@/lib/orders/session-orders";
-import { applyAssignmentPatches, clearAssignmentPatch, orderAssignments, rememberOrderAssignments, withOrderAssignments } from "@/lib/staff/assignments";
-import { applyLocalCalculations, removeLocalCalculation } from "@/lib/orders/local-calculations";
+import { orderAssignments, withOrderAssignments } from "@/lib/staff/assignments";
 import type { FleetVehicle } from "@/lib/content/fleet";
 import type { Employee } from "@/types/staff";
 import { formatTravelTypeLabel } from "@/lib/quote-travel-types";
@@ -21,7 +19,6 @@ import { formatBookingDate, formatRigaTimestamp } from "@/lib/content/format-dat
 import { formatWaterPrice } from "@/lib/content/format-price";
 import { formatDuration } from "@/lib/quote";
 import { formatRouteAddress } from "@/lib/orders/format-address";
-import { toggleOrderStatus } from "@/lib/orders/statuses";
 import { formatDateTimeDisplay } from "@/components/landing/datetime-field";
 import { turnaroundMapUrl } from "@/lib/places/turnarounds";
 import { cleanStoredMapsUrl } from "@/lib/places/maps-url";
@@ -79,10 +76,9 @@ function AssignmentDropdown({ label, summary, disabled, children }: {
   );
 }
 
-export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, orders, confirmDelete, backUrl }: {
+export function OrderWorkspace({ id, initialOrder, vehicles, employees, orders, confirmDelete, backUrl }: {
   id: string;
   initialOrder: StaffOrder | null;
-  userId: string;
   vehicles: FleetVehicle[];
   employees: Employee[];
   orders: StaffOrder[];
@@ -94,39 +90,33 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   const dictionary = useDictionary();
   const staff = dictionary.staffDashboard;
   const [order, setOrder] = useState(initialOrder);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [calculating, setCalculating] = useState(false);
   const [calculationOpened, setCalculationOpened] = useState(false);
   const [calculationLocked, setCalculationLocked] = useState(Boolean(initialOrder?.calculation));
   const [calculationDirty, setCalculationDirty] = useState(false);
+  const [calculationBusy, setCalculationBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [assignment, setAssignment] = useState<OrderAssignments | null>(null);
-  const [savedAssignment, setSavedAssignment] = useState<OrderAssignments | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [assignmentError, setAssignmentError] = useState("");
   const [assignmentSaved, setAssignmentSaved] = useState(false);
-  const assignmentChanged = Boolean(assignment && savedAssignment &&
-    JSON.stringify(assignment) !== JSON.stringify(savedAssignment));
-  const draftKey = `berro:order-draft:${userId}:${id}`;
+  const persistedAssignment = order ? orderAssignments(order) : null;
+  const assignmentChanged = Boolean(assignment && persistedAssignment &&
+    JSON.stringify(assignment) !== JSON.stringify(persistedAssignment));
+  const hasOrder = Boolean(order);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const merged = mergeOrdersWithSession(initialOrder ? [initialOrder] : []);
-      const current = applyLocalCalculations(applyAssignmentPatches(merged)).find((item) => item.id === id) ?? null;
-      setOrder(current);
-      setAssignment(current ? orderAssignments(current) : null);
-      setSavedAssignment(current ? orderAssignments(current) : null);
-      setCalculationLocked(Boolean(current?.calculation));
-      setLoaded(true);
+      setOrder(initialOrder);
     });
     return () => cancelAnimationFrame(frame);
-  }, [id, initialOrder]);
+  }, [initialOrder]);
   useEffect(() => {
-    if (loaded && confirmDelete) ref.current?.showModal();
-  }, [loaded, confirmDelete]);
+    if (confirmDelete && hasOrder) ref.current?.showModal();
+  }, [confirmDelete, hasOrder]);
   useEffect(() => {
     function syncEditMode() {
       setEditing(window.location.hash === "#edit");
@@ -148,140 +138,79 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
     }
   }
   async function saveAssignment(next: StaffOrder) {
-    if (!assignment || !assignmentChanged || assignmentBusy) return;
+    if (!assignment || !assignmentChanged || assignmentBusy || !next.updatedAt) return;
     setAssignmentBusy(true);
     setAssignmentError("");
     setAssignmentSaved(false);
     try {
-      let updated: StaffOrder;
-      if (next.updatedAt) {
-        const result = await updateOrderAssignments(next.id, next.updatedAt, assignment);
-        if (result.error) {
-          setAssignmentError(result.error === "assignmentSetup" ? staff.assignmentSetup : staff.orderEdit[result.error]);
-          return;
-        }
-        updated = result.order;
-        try { clearAssignmentPatch(next.id); } catch { /* The database update has already succeeded. */ }
-        try {
-          const raw = sessionStorage.getItem(draftKey);
-          if (raw) {
-            const draft = JSON.parse(raw);
-            if (draft.version === next.updatedAt) {
-              sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, version: updated.updatedAt }));
-            }
-          }
-        } catch { /* The database update has already succeeded. */ }
-      } else {
-        updated = withOrderAssignments(next, assignment);
-        rememberOrderAssignments(updated);
-        writeSessionOrders([updated, ...readSessionOrders().filter((item) => item.id !== next.id)]);
+      const result = await updateOrderAssignments(next.id, next.updatedAt, assignment);
+      if (result.error) {
+        setAssignmentError(result.error === "assignmentSetup" ? staff.assignmentSetup : staff.orderEdit[result.error]);
+        return;
       }
-      const persisted = orderAssignments(updated);
-      setAssignment(persisted);
-      setSavedAssignment(persisted);
-      try { updated = applyLocalCalculations([updated])[0]; } catch { /* Keep the saved order if browser storage is unavailable. */ }
-      setOrder(updated);
+      setAssignment(null);
+      setOrder(result.order);
       setAssignmentSaved(true);
-    } catch { setAssignmentError(staff.orderEdit.failed); }
-    finally { setAssignmentBusy(false); }
+    } catch {
+      setAssignmentError(staff.orderEdit.failed);
+    } finally {
+      setAssignmentBusy(false);
+    }
   }
+
   function saved(next: StaffOrder) {
-    const session = readSessionOrders().filter((item) => item.id !== id);
-    if (!next.updatedAt) session.unshift(next);
-    writeSessionOrders(session);
-    setOrder(applyLocalCalculations(applyAssignmentPatches([next]))[0]);
+    setOrder(next);
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     setEditing(false);
     void saveAssignment(next);
   }
+
   async function changeStatus(status: OrderStatus) {
-    if (!order || statusBusy) return;
+    if (!order?.updatedAt || statusBusy) return;
     setStatusBusy(true);
     setStatusError("");
     try {
-      let next: StaffOrder;
-      if (order.updatedAt) {
-        const result = await updateOrderStatus(order.id, order.updatedAt, status);
-        if (result.error) { setStatusError(staff.orderEdit[result.error]); return; }
-        next = result.order;
-        try {
-          const raw = sessionStorage.getItem(draftKey);
-          if (raw) {
-            const draft = JSON.parse(raw);
-            if (draft.version === order.updatedAt) {
-              draft.version = next.updatedAt;
-              if (draft.fields) delete draft.fields.status;
-              sessionStorage.setItem(draftKey, JSON.stringify(draft));
-            }
-          }
-        } catch {
-          // An existing draft keeps its original version if browser storage is unavailable.
-        }
-      } else {
-        next = { ...order, ...toggleOrderStatus(order.status, order.completedStatuses ?? [], status) };
-        writeSessionOrders([next, ...readSessionOrders().filter((item) => item.id !== order.id)]);
-      }
-      setOrder(applyLocalCalculations(applyAssignmentPatches([next]))[0]);
+      const result = await updateOrderStatus(order.id, order.updatedAt, status);
+      if (result.error) setStatusError(staff.orderEdit[result.error]);
+      else setOrder(result.order);
     } catch {
       setStatusError(staff.orderEdit.failed);
     } finally {
       setStatusBusy(false);
     }
   }
+
   async function changeCancellation() {
-    if (!order || statusBusy || assignmentBusy) return;
+    if (!order?.updatedAt || statusBusy || assignmentBusy) return;
     setStatusBusy(true);
     setStatusError("");
     try {
-      const cancel = order.status !== "cancelled";
-      let next: StaffOrder;
-      if (order.updatedAt) {
-        const result = await setOrderCancelled(order.id, order.updatedAt, cancel);
-        if (result.error) { setStatusError(staff.orderEdit[result.error]); return; }
-        next = result.order;
-        try {
-          const raw = sessionStorage.getItem(draftKey);
-          if (raw) {
-            const draft = JSON.parse(raw);
-            if (draft.version === order.updatedAt) {
-              draft.version = next.updatedAt;
-              if (draft.fields) delete draft.fields.status;
-              sessionStorage.setItem(draftKey, JSON.stringify(draft));
-            }
-          }
-        } catch { /* Keep the original draft if storage is unavailable. */ }
-      } else {
-        const stages = (order.completedStatuses ?? []).filter((stage) => stage !== "cancelled");
-        if (cancel && order.status !== "cancelled") {
-          const index = stages.indexOf(order.status);
-          if (index >= 0) stages.splice(index, 1);
-          stages.push(order.status);
-        }
-        next = { ...order, completedStatuses: stages, status: cancel ? "cancelled" : stages.at(-1) ?? "new" };
-        writeSessionOrders([next, ...readSessionOrders().filter((item) => item.id !== order.id)]);
-      }
-      setOrder(applyLocalCalculations(applyAssignmentPatches([next]))[0]);
-    } catch { setStatusError(staff.orderEdit.failed); }
-    finally { setStatusBusy(false); }
+      const result = await setOrderCancelled(order.id, order.updatedAt, order.status !== "cancelled");
+      if (result.error) setStatusError(staff.orderEdit[result.error]);
+      else setOrder(result.order);
+    } catch {
+      setStatusError(staff.orderEdit.failed);
+    } finally {
+      setStatusBusy(false);
+    }
   }
+
   async function remove() {
-    if (!order || busy) return;
+    if (!order?.updatedAt || busy) return;
     setBusy(true);
     try {
-      if (order.updatedAt) {
-        const result = await manageOrder(id, order.updatedAt, null);
-        if (result.error) { setError(staff.orderEdit[result.error]); return; }
-      }
-      writeSessionOrders(readSessionOrders().filter((item) => item.id !== id));
-      if (id.startsWith("demo-order-")) sessionStorage.setItem(`hidden-${id}`, "1");
-      sessionStorage.removeItem(draftKey);
-      try { removeLocalCalculation(id); } catch { /* The order is already deleted. */ }
+      const result = await manageOrder(id, order.updatedAt, null);
+      if (result.error) { setError(staff.orderEdit[result.error]); return; }
       router.replace(backUrl);
-    } catch { setError(staff.orderEdit.failed); }
-    finally { setBusy(false); }
+    } catch {
+      setError(staff.orderEdit.failed);
+    } finally {
+      setBusy(false);
+    }
   }
+
   const back = <Link href={backUrl} className="text-sm underline">← {staff.ordersTitle}</Link>;
-  if (!order) return <section>{back}<p className="mt-4">{loaded ? staff.orderMissing : dictionary.employees.loading}</p></section>;
+  if (!order) return <section>{back}<p className="mt-4">{staff.orderMissing}</p></section>;
   const selectedAssignments = assignment ?? orderAssignments(order);
   const itinerary = [
     { name: order.origin, departureAt: order.departureAt },
@@ -293,7 +222,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   const estimate = order.routeEstimate;
   const mapsUrl = estimate && cleanStoredMapsUrl(estimate.mapsUrl);
   const duration = order.tripDurationDays ?? tripDurationDays(order.departureOn, order.returnOn);
-  const assignedOrders = loaded ? applyAssignmentPatches(mergeOrdersWithSession(orders)) : orders;
+  const assignedOrders = orders;
   const drivers = employeeChoices("driver", displayOrder, employees, assignedOrders);
   const availableVehicles = vehicleChoices(displayOrder, vehicles, assignedOrders);
   const driverOptions = [
@@ -389,7 +318,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                 <>
                   <AssignmentDropdown label={staff.assignedDriver}
                     summary={selectedAssignments.drivers.map((driver) => driver.name ?? driver.id).join(", ") || staff.unassigned}
-                    disabled={!loaded || assignmentBusy || statusBusy}>
+                    disabled={assignmentBusy || statusBusy || calculationBusy}>
                     {driverOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
                     {driverOptions.map((driver) => {
                       const selected = selectedAssignments.drivers.find((item) => item.id === driver.id);
@@ -399,9 +328,13 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                             <input type="checkbox" checked={Boolean(selected)} className="size-4 shrink-0 accent-burgundy"
                               onChange={(event) => {
                                 const checked = event.target.checked;
-                                setAssignment((current) => current && { ...current, drivers: checked
-                                  ? [...current.drivers, { ...driver, vehicleId: current.vehicleIds.length === 1 ? current.vehicleIds[0] : null }]
-                                  : current.drivers.filter((item) => item.id !== driver.id) });
+                                setAssignment((draft) => {
+                                  const current = draft ?? selectedAssignments;
+                                  const drivers = checked
+                                    ? [...current.drivers, { ...driver, vehicleId: current.vehicleIds.length === 1 ? current.vehicleIds[0] : null }]
+                                    : current.drivers.filter((item) => item.id !== driver.id);
+                                  return { ...current, drivers };
+                                });
                                 setAssignmentError("");
                                 setAssignmentSaved(false);
                               }} />
@@ -412,8 +345,11 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                               value={selected.vehicleId ?? ""} className="ml-6 rounded-md border border-staff-control bg-night px-2 py-1"
                               onChange={(event) => {
                                 const vehicleId = event.target.value || null;
-                                setAssignment((current) => current && { ...current, drivers: current.drivers.map((item) =>
-                                  item.id === driver.id ? { ...item, vehicleId } : item) });
+                                setAssignment((draft) => {
+                                  const current = draft ?? selectedAssignments;
+                                  return { ...current, drivers: current.drivers.map((item) =>
+                                    item.id === driver.id ? { ...item, vehicleId } : item) };
+                                });
                                 setAssignmentError("");
                                 setAssignmentSaved(false);
                               }}>
@@ -427,7 +363,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                   </AssignmentDropdown>
                   <AssignmentDropdown label={staff.assignedVehicle}
                     summary={selectedAssignments.vehicleIds.map(vehicleName).join(", ") || staff.unassigned}
-                    disabled={!loaded || assignmentBusy || statusBusy}>
+                    disabled={assignmentBusy || statusBusy || calculationBusy}>
                     {vehicleOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
                     {vehicleOptions.map((vehicleId) => (
                       <label key={vehicleId} className="flex items-center gap-2">
@@ -435,8 +371,8 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                           className="size-4 shrink-0 accent-burgundy"
                           onChange={(event) => {
                             const checked = event.target.checked;
-                            setAssignment((current) => {
-                              if (!current) return current;
+                            setAssignment((draft) => {
+                              const current = draft ?? selectedAssignments;
                               const vehicleIds = checked ? [...current.vehicleIds, vehicleId] : current.vehicleIds.filter((item) => item !== vehicleId);
                               const drivers = current.drivers.map((driver) => ({
                                 ...driver,
@@ -480,11 +416,12 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
           </div>
         )}
         <div id="order-edit" hidden={!editing} className={editing ? undefined : "!hidden"}>
-          {loaded && <OrderEditor key={`${draftKey}:${order.updatedAt ?? ""}`} order={order} draftKey={draftKey} onSaved={saved} />}
+          <OrderEditor order={order} onSaved={saved} />
         </div>
         <section className="border-t border-line pt-5">
           <h2>
             <button type="button" onClick={() => {
+              if (!calculationOpened) setCalculationLocked(Boolean(order.calculation));
               setCalculationOpened(true);
               setCalculating((open) => !open);
               setEditing(false);
@@ -495,14 +432,15 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
             </button>
           </h2>
           <div id="order-calculation" hidden={!calculating} className={calculating ? undefined : "!hidden"}>
-            {calculationOpened && <OrderCalculationForm key={order.id} order={order} onSaved={saved} onLockChange={setCalculationLocked} onDirtyChange={setCalculationDirty} />}
+            {calculationOpened && <OrderCalculationForm key={order.id} order={order} disabled={assignmentBusy || statusBusy}
+              onSaved={saved} onLockChange={setCalculationLocked} onDirtyChange={setCalculationDirty} onBusyChange={setCalculationBusy} />}
           </div>
         </section>
         <div className="flex flex-wrap gap-2" role="group" aria-label={staff.state}>
           {(["transport", "calculated", "sent", "approved", "paid"] as const).map((status) => {
             const completed = order.status === status || (order.completedStatuses ?? []).includes(status);
             return (
-            <button key={status} type="button" disabled={statusBusy || assignmentBusy || order.status === "cancelled"} onClick={() => changeStatus(status)}
+            <button key={status} type="button" disabled={statusBusy || assignmentBusy || calculationBusy || order.status === "cancelled"} onClick={() => changeStatus(status)}
               aria-pressed={completed}
               className={`min-h-10 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 ${completed
                 ? "border-staff-success-line bg-staff-success-surface text-staff-success" : "border-line bg-staff-subtle text-mist hover:bg-staff-hover"}`}>
@@ -516,7 +454,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
           <button type="button" className="rounded-lg border border-staff-danger-line px-4 py-2 text-sm font-medium text-staff-danger hover:bg-staff-danger-surface" onClick={() => ref.current?.showModal()}>
             {staff.orderEdit.remove}
           </button>
-          <button type="button" disabled={statusBusy || assignmentBusy} onClick={() => void changeCancellation()}
+          <button type="button" disabled={statusBusy || assignmentBusy || calculationBusy} onClick={() => void changeCancellation()}
             className="mr-auto rounded-lg border border-staff-danger-line px-4 py-2 text-sm font-medium text-staff-danger hover:bg-staff-danger-surface disabled:opacity-50">
             {order.status === "cancelled" ? staff.restoreOrder : staff.cancelOrder}
           </button>
@@ -529,14 +467,14 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
             {editing ? staff.fleetFormClose : staff.editTransport}
           </button>
           {assignmentChanged && (editing || (calculating && !calculationLocked && calculationDirty)) && (
-            <button type="button" disabled={assignmentBusy || statusBusy} onClick={() => void saveAssignment(order)}
+            <button type="button" disabled={assignmentBusy || statusBusy || calculationBusy} onClick={() => void saveAssignment(order)}
               className="rounded-lg border border-staff-control px-4 py-2 text-sm font-medium text-ivory hover:bg-staff-hover disabled:opacity-50">
               {assignmentBusy ? staff.savingAssignments : staff.saveAssignments}
             </button>
           )}
           <button type={editing || (calculating && !calculationLocked && (!assignmentChanged || calculationDirty)) ? "submit" : "button"} form={editing ? "edit" : "order-calculation-form"}
             onClick={() => { if (!editing && (!calculating || calculationLocked || (assignmentChanged && !calculationDirty))) void saveAssignment(order); }}
-            disabled={assignmentBusy || statusBusy || (!assignmentChanged && !editing && (!calculating || calculationLocked))}
+            disabled={assignmentBusy || statusBusy || calculationBusy || (!assignmentChanged && !editing && (!calculating || calculationLocked))}
             className="rounded-lg bg-burgundy px-4 py-2 text-sm font-medium text-staff-on-accent hover:bg-burgundy-deep disabled:opacity-50">
             {assignmentBusy && !editing && (!calculating || calculationLocked || !calculationDirty)
               ? staff.savingAssignments : staff.saveOrderChanges}

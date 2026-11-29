@@ -22,7 +22,7 @@ type DateTimeInputProps = {
   invalid?: boolean;
   className?: string;
   placeholder?: string;
-  suggestion?: { value: string; confirmLabel: string };
+  suggestion?: { value: string; confirmLabel: string; pending?: boolean };
   dateOnlyLabel?: string;
   minuteStep?: 1 | 5;
   appearance?: "light" | "dark";
@@ -211,7 +211,7 @@ export function DateTimeInput({
   }
 
   const display = formatDateTimeDisplay(value);
-  const canConfirmSuggestion = suggestion && (!value || value < suggestion.value) &&
+  const canConfirmSuggestion = suggestion && (suggestion.pending || !value || value < suggestion.value) &&
     (!futureOnly || !isPastTravelDate(suggestion.value, min));
   const minuteOptions = minuteStep === 1 ? MINUTES : FIVE_MINUTE_OPTIONS;
   const dark = appearance === "dark";
@@ -234,7 +234,7 @@ export function DateTimeInput({
           } ${invalid && !dark ? "field-error-blink" : ""} ${className ?? ""}`}
         >
           <CalendarGlyph light={dark} />
-          <span className={`min-w-0 flex-1 ${!display && canConfirmSuggestion ? "hero-time-suggestion leading-tight text-neutral-700" : "truncate"}`}>
+          <span className={`min-w-0 flex-1 truncate ${canConfirmSuggestion && (!display || suggestion.pending) ? "hero-time-suggestion leading-tight text-neutral-700" : ""}`}>
             {display || placeholder}
           </span>
         </button>

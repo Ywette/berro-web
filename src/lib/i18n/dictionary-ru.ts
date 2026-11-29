@@ -596,6 +596,8 @@ export const ru: Dictionary = {
     ordersList: { search: "Поиск заказов", placeholder: "Номер, клиент или маршрут", all: "Все статусы", reset: "Сбросить фильтры", empty: "Нет заказов, соответствующих фильтрам.", open: "Открыть заказ", actions: "Действия", stops: "остановки", more: "Другие действия" },
     saveOrderChanges: "Сохранить",
     saveAssignments: "Сохранить назначения",
+    calculationSetup: "Для сохранения расчётов в базе данных примените миграцию 030_order_calculations.sql.",
+    calculationSaved: "Расчёт сохранён.",
     savingAssignments: "Сохранение назначений…",
     assignmentsSaved: "Назначения водителей и транспорта сохранены.",
     assignmentSetup: "Для сохранения водителей и транспорта требуется миграция 028_order_assignments.sql.",

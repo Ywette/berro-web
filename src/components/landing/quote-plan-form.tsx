@@ -22,7 +22,6 @@ import {
 } from "@/lib/orders/route-points";
 import { encodeStops, totalWaitingMinutes } from "@/lib/orders/stops";
 import {
-  prependSessionOrder,
   quoteFieldErrors,
   type QuoteOrderInput,
   type QuoteRequiredField,
@@ -247,9 +246,8 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
         setSummaryOpen(false);
         return;
       }
-      prependSessionOrder(result.order);
       setSummaryOpen(false);
-      router.push(`/order-received?reference=${encodeURIComponent(result.order.reference)}`);
+      router.push(`/order-received?receipt=${encodeURIComponent(result.order.id)}`);
     } finally {
       setSaving(false);
     }

@@ -1,9 +1,8 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAssignedOrders } from "./use-assigned-orders";
 import { useDictionary } from "@/components/i18n/locale-provider";
 import { formatDate } from "@/lib/content/format-date";
 import { filterOrders } from "@/lib/orders/filter";
@@ -25,17 +24,14 @@ function StageIcon({ status }: { status: OrderStatus }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">{paths[status]}</svg>;
 }
 
-export function OrdersTableClient({ initialOrders, demoNote }: {
-  initialOrders: StaffOrder[];
-  demoNote: string | null;
+export function OrdersTableClient({ orders }: {
+  orders: StaffOrder[];
 }) {
   const dictionary = useDictionary();
   const staff = dictionary.staffDashboard;
   const labels = staff.ordersList;
-  const [orders] = useAssignedOrders(initialOrders);
   const searchParams = useSearchParams();
   const router = useRouter();
-  const table = useRef<HTMLDivElement>(null);
   const query = searchParams.get("q") ?? "";
   const requestedStatus = searchParams.get("status");
   const status = requestedStatus && isOrderStatus(requestedStatus) ? requestedStatus : "";
@@ -46,24 +42,6 @@ export function OrdersTableClient({ initialOrders, demoNote }: {
     else url.searchParams.delete(key);
     window.history.replaceState(null, "", url);
   }
-
-  function rememberPosition() {
-    sessionStorage.setItem("staff-orders-position", JSON.stringify([window.scrollY, table.current?.scrollLeft ?? 0]));
-  }
-
-  useEffect(() => {
-    const stored = sessionStorage.getItem("staff-orders-position");
-    if (!stored) return;
-    const frame = requestAnimationFrame(() => {
-      try {
-        const [top, left] = JSON.parse(stored);
-        window.scrollTo(0, top);
-        if (table.current) table.current.scrollLeft = left;
-      } catch { /* Ignore an invalid saved position. */ }
-      sessionStorage.removeItem("staff-orders-position");
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   const filtered = useMemo(() => filterOrders(orders, query, status), [orders, query, status]);
 
@@ -113,12 +91,12 @@ export function OrdersTableClient({ initialOrders, demoNote }: {
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M21 11.5 12 20.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
           </a>
         )}
-        <Link href={orderUrl + "#edit"} onNavigate={rememberPosition}
+        <Link href={orderUrl + "#edit"}
           aria-label={`${staff.editTransport} · ${order.reference}`} title={staff.editTransport}
           className="grid min-h-10 min-w-10 place-items-center rounded-lg text-ivory hover:bg-staff-hover hover:text-ivory">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="m15 5 4 4M4 20l4.5-.9L20 7.6a2.1 2.1 0 0 0 0-3l-.6-.6a2.1 2.1 0 0 0-3 0L4.9 15.5 4 20Z" /></svg>
         </Link>
-        <Link href={orderUrl + "&delete=1"} onNavigate={rememberPosition}
+        <Link href={orderUrl + "&delete=1"}
           aria-label={`${staff.deleteOrder} · ${order.reference}`} title={staff.deleteOrder}
           className="grid min-h-10 min-w-10 place-items-center rounded-lg text-staff-danger hover:bg-staff-danger-surface">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" /></svg>
@@ -128,8 +106,7 @@ export function OrdersTableClient({ initialOrders, demoNote }: {
   }
 
   return (
-    <div ref={table} className="space-y-5">
-      {demoNote && <p className="rounded-xl border border-line bg-card px-4 py-3 text-xs text-mist">{demoNote}</p>}
+    <div className="space-y-5">
       <div className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-5">
         <label className="block">
           <span className="sr-only">{labels.search}</span>
@@ -163,9 +140,9 @@ export function OrdersTableClient({ initialOrders, demoNote }: {
                 const url = detailsUrl(order);
                 return <tr key={order.id} onClick={(event) => {
                   if ((event.target as HTMLElement).closest("a,button,select,summary,details")) return;
-                  rememberPosition(); router.push(url);
+                  router.push(url);
                 }} className="cursor-pointer border-b border-line last:border-0 hover:bg-staff-hover">
-                  <td className="px-3 py-4 align-top"><Link href={url} onNavigate={rememberPosition} className="font-semibold text-ivory hover:underline">{order.reference}</Link><p className="mt-1 break-words text-xs text-mist lg:hidden">{order.requestorName || "—"}</p></td>
+                  <td className="px-3 py-4 align-top"><Link href={url} className="font-semibold text-ivory hover:underline">{order.reference}</Link><p className="mt-1 break-words text-xs text-mist lg:hidden">{order.requestorName || "—"}</p></td>
                   <td className="hidden break-words px-3 py-4 align-top text-ivory lg:table-cell">{order.requestorName || "—"}{order.requestorCompany && <p className="mt-1 text-xs text-mist">{order.requestorCompany}</p>}</td>
                   <td className="break-words px-3 py-4 align-top">{date(order)}</td>
                   <td className="break-words px-3 py-4 align-top text-ivory">{route(order)}{Boolean(order.stops?.length) && <p className="mt-1 text-xs text-mist">+ {order.stops!.length} {labels.stops}</p>}</td>
@@ -179,11 +156,11 @@ export function OrdersTableClient({ initialOrders, demoNote }: {
           <div className="grid gap-3 md:hidden">{filtered.map((order) => {
             const url = detailsUrl(order);
             return <article key={order.id} className="rounded-2xl border border-line bg-card p-4">
-              <div className="flex items-start justify-between gap-3"><div><Link href={url} onNavigate={rememberPosition} className="font-semibold text-ivory underline-offset-4 hover:underline">{order.reference}</Link><p className="mt-1 text-sm text-mist">{order.requestorName || "—"}</p></div>{badge(order)}</div>
+              <div className="flex items-start justify-between gap-3"><div><Link href={url} className="font-semibold text-ivory underline-offset-4 hover:underline">{order.reference}</Link><p className="mt-1 text-sm text-mist">{order.requestorName || "—"}</p></div>{badge(order)}</div>
               <p className="mt-4 break-words font-medium text-ivory">{route(order)}</p>
               {Boolean(order.stops?.length) && <p className="mt-1 text-xs text-mist">+ {order.stops!.length} {labels.stops}</p>}
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-mist"><span>{date(order)}</span><span>{order.passengerCount} {staff.passengers.toLocaleLowerCase()}</span></div>
-              <div className="mt-4 flex items-center gap-2 border-t border-line pt-3"><Link href={url} onNavigate={rememberPosition} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-staff-control px-3 text-sm font-medium text-ivory hover:bg-staff-hover">{labels.open}</Link>{actions(order)}</div>
+              <div className="mt-4 flex items-center gap-2 border-t border-line pt-3"><Link href={url} className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-staff-control px-3 text-sm font-medium text-ivory hover:bg-staff-hover">{labels.open}</Link>{actions(order)}</div>
             </article>;
           })}</div>
         </>

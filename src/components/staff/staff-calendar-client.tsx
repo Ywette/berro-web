@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import { DateTimeField } from "@/components/landing/datetime-field";
 import { CalendarOrderSummary } from "@/components/staff/calendar-order-summary";
-import { useAssignedOrders } from "@/components/staff/use-assigned-orders";
 import { formatDate } from "@/lib/content/format-date";
 import type { FleetVehicle } from "@/lib/content/fleet";
 import { normalizeFleetKind } from "@/lib/fleet/kind";
@@ -93,11 +92,10 @@ type OrderGroup = {
 export function StaffCalendarClient({
   employees,
   vehicles,
-  orders,
+  orders: assignedOrders,
   locale,
   labels,
 }: StaffCalendarClientProps) {
-  const [assignedOrders] = useAssignedOrders(orders);
   const [fleetModes, setFleetModes] = useState<ResourceMode[]>([]);
   const [staffModes, setStaffModes] = useState<ResourceMode[]>([]);
   const [orderModes, setOrderModes] = useState<ResourceMode[]>([]);

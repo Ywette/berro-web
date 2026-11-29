@@ -596,6 +596,8 @@ export const fr: Dictionary = {
     ordersList: { search: "Rechercher des commandes", placeholder: "Numéro, client ou itinéraire", all: "Tous les statuts", reset: "Effacer les filtres", empty: "Aucune commande ne correspond aux filtres.", open: "Ouvrir la commande", actions: "Actions", stops: "arrêts", more: "Autres actions" },
     saveOrderChanges: "Enregistrer",
     saveAssignments: "Enregistrer les affectations",
+    calculationSetup: "Appliquez la migration 030_order_calculations.sql pour enregistrer les calculs dans la base de données.",
+    calculationSaved: "Calcul enregistré.",
     savingAssignments: "Enregistrement des affectations…",
     assignmentsSaved: "Les affectations des chauffeurs et des véhicules ont été enregistrées.",
     assignmentSetup: "La migration 028_order_assignments.sql est nécessaire pour enregistrer les chauffeurs et véhicules.",

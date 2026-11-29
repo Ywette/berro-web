@@ -23,3 +23,12 @@ export function setOrderStatus(current: OrderStatus, completed: OrderStatus[], s
   if (stage === "new") return { status: stage, completedStatuses: stages };
   return { status: stage, completedStatuses: [...stages.filter((item) => item !== stage), stage] };
 }
+
+export function completeSavedOrderStage(current: OrderStatus, completed: OrderStatus[], stage: "transport" | "calculated") {
+  const stages = orderedStatuses(current, completed);
+  if (current === "cancelled" || stages.includes(stage)) return { status: current, completedStatuses: stages };
+  if (current === "sent" || current === "approved" || current === "paid") {
+    return { status: current, completedStatuses: orderedStatuses(current, [...stages, stage]) };
+  }
+  return setOrderStatus(current, stages, stage);
+}

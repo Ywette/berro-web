@@ -2,79 +2,26 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CrmHandoff } from "@/components/crm/crm-handoff";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
-import type { QuoteOrderInput } from "@/lib/orders/session-orders";
+import { getOrder } from "@/lib/data/orders";
 
 export async function generateMetadata(): Promise<Metadata> {
   const dictionary = await getDictionary();
-  return { title: dictionary.crmDemo.pageTitle };
+  return { title: dictionary.crmDemo.pageTitle, robots: { index: false, follow: false } };
 }
 
-type OrderReceivedPageProps = {
-  searchParams: Promise<{
-    reference?: string | string[];
-    trip?: string | string[];
-    tripMode?: string | string[];
-    name?: string | string[];
-    email?: string | string[];
-    phone?: string | string[];
-    travelType?: string | string[];
-    travelTypeDetail?: string | string[];
-    pickup?: string | string[];
-    dropoff?: string | string[];
-    departure?: string | string[];
-    returnAt?: string | string[];
-    passengers?: string | string[];
-    planDocument?: string | string[];
-    stops?: string | string[];
-    otherWaitingMinutes?: string | string[];
-    waitingMinutes?: string | string[];
-  }>;
+type Props = {
+  searchParams: Promise<{ receipt?: string | string[] }>;
 };
 
-export default function OrderReceivedPage({ searchParams }: OrderReceivedPageProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="mx-auto flex min-h-[50vh] items-center justify-center px-5">
-          <span className="doc-read-spinner h-8 w-8 border-[3px]" aria-hidden="true" />
-        </div>
-      }
-    >
-      <OrderReceivedContent searchParams={searchParams} />
-    </Suspense>
-  );
+export default function OrderReceivedPage({ searchParams }: Props) {
+  return <Suspense fallback={null}><OrderReceivedContent searchParams={searchParams} /></Suspense>;
 }
 
-async function OrderReceivedContent({
-  searchParams,
-}: {
-  searchParams: OrderReceivedPageProps["searchParams"];
-}) {
-  const params = await searchParams;
-  const reference = first(params.reference);
-  const input: QuoteOrderInput = {
-    trip: first(params.trip),
-    tripMode: first(params.tripMode),
-    name: first(params.name),
-    email: first(params.email),
-    phone: first(params.phone),
-    travelType: first(params.travelType),
-    travelTypeDetail: first(params.travelTypeDetail),
-    pickup: first(params.pickup),
-    dropoff: first(params.dropoff),
-    departure: first(params.departure),
-    returnAt: first(params.returnAt),
-    passengers: first(params.passengers),
-    planDocument: first(params.planDocument),
-    stops: first(params.stops),
-    otherWaitingMinutes: first(params.otherWaitingMinutes),
-    waitingMinutes: first(params.waitingMinutes),
-  };
-
-  return <CrmHandoff input={input} savedReference={reference} />;
-}
-
-function first(value: string | string[] | undefined) {
-  if (Array.isArray(value)) return value[0];
-  return value;
+async function OrderReceivedContent({ searchParams }: Props) {
+  const [{ receipt }, dictionary] = await Promise.all([searchParams, getDictionary()]);
+  // Only a random receipt ID can open a public confirmation. Order references are sequential.
+  const order = typeof receipt === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(receipt)
+    ? await getOrder(receipt)
+    : null;
+  return <CrmHandoff order={order} dictionary={dictionary} />;
 }

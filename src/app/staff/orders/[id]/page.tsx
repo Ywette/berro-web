@@ -12,12 +12,12 @@ export default function OrderPage(props: Props) {
 }
 
 async function OrderContent({ params, searchParams }: Props) {
-  const [{ id }, query, user] = await Promise.all([params, searchParams, requireUser()]);
+  const [{ id }, query] = await Promise.all([params, searchParams, requireUser()]);
   const [order, vehicles, employees, orders] = await Promise.all([
     getOrder(id), listVehicles().catch(() => []), listEmployees().catch(() => []), listOrders(),
   ]);
   const back = typeof query.back === "string" && /^\/staff\/orders(?:\?|$)/.test(query.back)
     ? query.back : "/staff/orders";
-  return <OrderWorkspace key={id} id={id} initialOrder={order} userId={user.id}
+  return <OrderWorkspace key={id} id={id} initialOrder={order}
     vehicles={vehicles} employees={employees} orders={orders} confirmDelete={query.delete === "1"} backUrl={back} />;
 }

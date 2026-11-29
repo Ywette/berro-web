@@ -19,9 +19,6 @@ export async function OrdersTable() {
   }
 
   return (
-    <OrdersTableClient
-      initialOrders={orders}
-      demoNote={null}
-    />
+    <OrdersTableClient orders={orders} />
   );
 }

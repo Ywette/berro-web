@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { AvailabilityForm } from "@/components/drivers/availability-form";
 import { DriverCalendar } from "@/components/staff/driver-calendar";
-import { useAssignedOrders } from "@/components/staff/use-assigned-orders";
 import type { Locale } from "@/lib/i18n/locale";
 import type { StaffOrder } from "@/types/dashboard";
 import type { DriverAvailability, DriverStatus, Employee, EmployeeRole } from "@/types/staff";
@@ -55,7 +54,7 @@ export function EmployeesSections({
   labels: Labels;
 }) {
   const [section, setSection] = useState<Section>("personnel");
-  const [mergedOrders] = useAssignedOrders(orders);
+  const mergedOrders = orders;
   const driversById = new Map(drivers.map((driver) => [driver.id, driver]));
 
   return (

@@ -5,8 +5,16 @@ import { revalidatePath } from "next/cache";
 import { readOrderEdit } from "@/lib/orders/edit";
 import { createServiceSupabaseClient } from "@/lib/supabase/server";
 import { staffOrderFromRow, type OrderRow } from "@/lib/supabase/order-map";
-import { isOrderStatus, type OrderAssignments, type OrderStatus } from "@/types/dashboard";
-import { setOrderStatus, toggleOrderStatus } from "@/lib/orders/statuses";
+import { isOrderStatus, type OrderAssignments, type OrderCalculation, type OrderStatus } from "@/types/dashboard";
+import { completeSavedOrderStage, setOrderStatus, toggleOrderStatus } from "@/lib/orders/statuses";
+import { calculationTotal } from "@/lib/orders/calculation";
+
+function savedStagePatch(order: OrderRow, stage: "transport" | "calculated") {
+  const current = isOrderStatus(order.status) ? order.status : "new";
+  const completed = Array.isArray(order.completed_statuses) ? order.completed_statuses.filter(isOrderStatus) : [];
+  const next = completeSavedOrderStage(current, completed, stage);
+  return { status: next.status, completed_statuses: next.completedStatuses };
+}
 
 export async function setOrderCancelled(id: string, version: string, cancel: boolean) {
   const user = await currentUser();
@@ -43,7 +51,16 @@ export async function updateOrderAssignments(id: string, version: string, assign
   if (!id || !version || !validAssignments(assignments)) return { error: "invalid" } as const;
   const db = createServiceSupabaseClient();
   if (!db) return { error: "failed" } as const;
+  let stagePatch = {};
+  if (assignments.drivers.length && assignments.vehicleIds.length) {
+    const { data: existing, error } = await db.from("orders").select("*")
+      .eq("id", id).eq("updated_at", version).maybeSingle();
+    if (error || !existing) return { error: error ? "failed" : "changed" } as const;
+    if (!Object.hasOwn(existing, "completed_statuses")) return { error: "statusCollectionSetup" } as const;
+    stagePatch = savedStagePatch(existing as OrderRow, "transport");
+  }
   const { data, error } = await db.from("orders").update({
+    ...stagePatch,
     assignments,
     assigned_driver_id: assignments.drivers[0]?.id ?? null,
     assigned_driver_name: assignments.drivers[0]?.name ?? null,
@@ -54,6 +71,39 @@ export async function updateOrderAssignments(id: string, version: string, assign
   if (error && (error.code === "PGRST204" || error.code === "42703") && /\bassignments\b/i.test(error.message)) {
     return { error: "assignmentSetup" } as const;
   }
+  if (error || !data) return { error: error ? "failed" : "changed" } as const;
+  revalidatePath("/staff/orders");
+  revalidatePath("/staff/calendar");
+  return { order: staffOrderFromRow(data as OrderRow) } as const;
+}
+
+export async function updateOrderCalculation(id: string, version: string, calculation: OrderCalculation) {
+  const user = await currentUser();
+  if (!user) return { error: "signedOut" } as const;
+  if (user.publicMetadata.role !== "staff" && user.publicMetadata.role !== "admin") return { error: "access" } as const;
+  const { vehicleCost, extraExpenses } = calculation ?? {};
+  const valid = [vehicleCost, extraExpenses].every((value) => typeof value === "number" &&
+    Number.isFinite(value) && value >= 0 && value <= 1_000_000);
+  if (!id || !version || !valid) return { error: "invalid" } as const;
+
+  const db = createServiceSupabaseClient();
+  if (!db) return { error: "failed" } as const;
+  const { data: existing, error: readError } = await db.from("orders").select("*")
+    .eq("id", id).eq("updated_at", version).maybeSingle();
+  if (readError || !existing) return { error: readError ? "failed" : "changed" } as const;
+  if (!Object.hasOwn(existing, "completed_statuses")) return { error: "statusCollectionSetup" } as const;
+  if (!Object.hasOwn(existing, "calculation") || !Object.hasOwn(existing, "price")) {
+    return { error: "calculationSetup" } as const;
+  }
+
+  const details = { vehicleCost, extraExpenses } as OrderCalculation;
+  const { data, error } = await db.from("orders").update({
+    ...savedStagePatch(existing as OrderRow, "calculated"),
+    calculation: details,
+    price: calculationTotal(details),
+    updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("updated_at", version).select("*").maybeSingle();
+  if (error) console.error("[orders] calculation update failed", error.code, error.message);
   if (error || !data) return { error: error ? "failed" : "changed" } as const;
   revalidatePath("/staff/orders");
   revalidatePath("/staff/calendar");

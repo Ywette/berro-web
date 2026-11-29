@@ -1,10 +1,9 @@
 import { isValidContactPhone, sanitizeContactPhone } from "@/lib/contact/validation";
 import { tripDurationDays } from "@/lib/orders/trip-duration";
 import { decodeStops, totalWaitingMinutes } from "@/lib/orders/stops";
-import { isOrderStatus, type StaffOrder } from "@/types/dashboard";
+import type { StaffOrder } from "@/types/dashboard";
 import { isPastTravelDate, rigaTravelMinimum } from "@/lib/orders/arrival-time";
 
-export const SESSION_ORDERS_KEY = "berro-crm-demo-orders";
 export const ORDER_REQUEST_NOTES_MAX_LENGTH = 2000;
 
 export type QuoteTripMode = "oneWay" | "roundTrip";
@@ -109,62 +108,19 @@ function travelDate(value: string | undefined) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
-export function readSessionOrders(): StaffOrder[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_ORDERS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as StaffOrder[];
-    return Array.isArray(parsed)
-      ? parsed.map((order) => ({ ...order, status: isOrderStatus(order.status) ? order.status : "new" }))
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeSessionOrders(orders: StaffOrder[]) {
-  if (typeof window === "undefined") return;
-  window.sessionStorage.setItem(SESSION_ORDERS_KEY, JSON.stringify(orders));
-}
-
-export function prependSessionOrder(order: StaffOrder) {
-  const existing = readSessionOrders().filter((item) => item.id !== order.id);
-  writeSessionOrders([order, ...existing]);
-}
-
-export function removeSessionOrderByReference(reference: string) {
-  const next = readSessionOrders().filter((item) => item.reference !== reference);
-  writeSessionOrders(next);
-  return next;
-}
-
-export function mergeOrdersWithSession(base: StaffOrder[]): StaffOrder[] {
-  const session = readSessionOrders();
-  const visible = base.filter((order) => !(order.id.startsWith("demo-order-") &&
-    typeof window !== "undefined" && window.sessionStorage.getItem(`hidden-${order.id}`)));
-  const savedIds = new Set(visible.map((order) => order.id));
-  return [...session.filter((order) => !savedIds.has(order.id)), ...visible.map((order) =>
-    order.id.startsWith("demo-order-") ? session.find((item) => item.id === order.id) ?? order : order)];
-}
-
 export function orderFromQuoteInput(input: QuoteOrderInput): StaffOrder {
   const { destination, returnTo } = splitDropoff(input.dropoff);
   const stamp = Date.now();
-  const reference = `ORD-${String(stamp).slice(-4)}`;
   const stops = decodeStops(input.stops);
   const otherWaiting = Number(input.otherWaitingMinutes ?? "");
   const waiting =
     Number(input.waitingMinutes ?? "") ||
     totalWaitingMinutes(stops, Number.isFinite(otherWaiting) ? otherWaiting : 0);
-  const id =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `order-${stamp}`;
+  const id = crypto.randomUUID();
 
   return {
     id,
-    reference,
+    reference: "",
     requestLocale: input.locale ?? null,
     excursionSlug: input.excursionSlug?.trim() || null,
     excursionTitle: input.excursionSlug ? input.excursionTitle?.trim() || null : null,

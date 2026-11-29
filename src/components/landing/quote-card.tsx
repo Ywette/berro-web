@@ -19,6 +19,7 @@ import {
   type QuoteStop,
 } from "@/lib/orders/stops";
 import { quoteFieldErrors, type QuoteOrderInput, type QuoteRequiredField } from "@/lib/orders/session-orders";
+import { submitQuoteOrder } from "@/lib/orders/client";
 import { quoteTripKinds, type QuoteTripKind } from "@/lib/quote-trips";
 
 const trips = quoteTripKinds;
@@ -27,7 +28,7 @@ type Trip = QuoteTripKind;
 const maxDocumentBytes = 4 * 1024 * 1024;
 const documentTypes = [".pdf", ".doc", ".docx", ".txt"];
 
-type PlanDocument = { name: string; size: number };
+type PlanDocument = File;
 
 export type QuoteDefaults = {
   trip?: Trip;
@@ -88,6 +89,7 @@ export function QuoteCard({
   const [otherWaitingMinutes, setOtherWaitingMinutes] = useState(0);
   const [stopsFromPlan, setStopsFromPlan] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [summaryDraft, setSummaryDraft] = useState<QuoteOrderInput | null>(null);
   const [placeIds, setPlaceIds] = useState({
     pickup: defaults?.pickupPlace ?? "",
@@ -135,8 +137,8 @@ export function QuoteCard({
     setSummaryOpen(true);
   }
 
-  function confirmSummary() {
-    if (!summaryDraft) return;
+  async function confirmSummary() {
+    if (!summaryDraft || saving) return;
     const waiting = totalWaitingMinutes(stops, otherWaitingMinutes);
     const input: QuoteOrderInput = {
       ...summaryDraft,
@@ -146,14 +148,30 @@ export function QuoteCard({
     };
     if (planDocument) input.planDocument = planDocument.name;
 
-    const params = new URLSearchParams({ trip });
+    const form = new FormData();
+    form.set("locale", dictionary.locale);
     for (const [key, value] of Object.entries(input)) {
-      if (key !== "trip" && value) params.set(key, value);
+      if (value) form.set(key, value);
     }
-    if (placeIds.pickup) params.set("pickupPlace", placeIds.pickup);
-    if (placeIds.dropoff) params.set("dropoffPlace", placeIds.dropoff);
-    setSummaryOpen(false);
-    router.push(`/order-received?${params.toString()}`);
+    if (placeIds.pickup) form.set("pickupPlace", placeIds.pickup);
+    if (placeIds.dropoff) form.set("dropoffPlace", placeIds.dropoff);
+    if (planDocument) form.set("planFile", planDocument, planDocument.name);
+    setSaving(true);
+    try {
+      const result = await submitQuoteOrder(form);
+      if (!result.ok) {
+        setDocumentError(result.error || dictionary.hero.contactSubmitError);
+        setSummaryOpen(false);
+        return;
+      }
+      setSummaryOpen(false);
+      router.push(`/order-received?receipt=${encodeURIComponent(result.order.id)}`);
+    } catch {
+      setDocumentError(dictionary.hero.contactSubmitError);
+      setSummaryOpen(false);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function readDocument(file: File) {
@@ -440,7 +458,8 @@ export function QuoteCard({
           stopsMissingFromPlan={!stopsFromPlan && stops.length === 0}
           onStopsChange={setStops}
           onClose={() => setSummaryOpen(false)}
-          onConfirm={confirmSummary}
+          onConfirm={() => void confirmSummary()}
+          confirming={saving}
         />
       ) : null}
     </form>
@@ -511,7 +530,7 @@ function PlanDocumentAttach({
       return;
     }
 
-    onDocument({ name: file.name, size: file.size });
+    onDocument(file);
     onRead(file);
   }
 
