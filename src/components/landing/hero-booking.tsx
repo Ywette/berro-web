@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type Dispatch,
@@ -11,6 +12,9 @@ import {
 } from "react";
 import { useDictionary } from "@/components/i18n/locale-provider";
 import { DateTimeField, formatDateTimeDisplay } from "@/components/landing/datetime-field";
+import { RouteDayDivider } from "@/components/ui/route-day-divider";
+import { RouteBusIcon } from "@/components/ui/route-bus-icon";
+import { routeDayDividers } from "@/lib/orders/route-days";
 import {
   OfferRequestDialog,
   type OfferContactSubmit,
@@ -23,14 +27,16 @@ import {
 import { TravelTypeField } from "@/components/landing/travel-type-field";
 import { submitQuoteOrder } from "@/lib/orders/client";
 import { earliestArrival, isPastTravelDate, rigaTravelMinimum, tripSchedule } from "@/lib/orders/arrival-time";
+import { sameRouteLocation } from "@/lib/orders/format-address";
+import { formatDuration } from "@/lib/quote";
 import type { TripRoute } from "@/lib/places/types";
 import { parsePlanDocument } from "@/lib/plan-document/client";
-import type { ExtractedPlanFields } from "@/lib/plan-document/types";
+import { MAX_PLAN_DESCRIPTION_LENGTH, type ExtractedPlanFields } from "@/lib/plan-document/types";
 import {
   type QuoteOrderInput,
   type QuoteTripMode,
 } from "@/lib/orders/session-orders";
-import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, formatWaitingHours, isUnlocatedPause, MAX_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
+import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, formatWaitingHours, isUnlocatedStop, MAX_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
 import {
   splitDateTime,
   toDatetimeLocalInput,
@@ -52,6 +58,7 @@ type HeroStop = {
   placeId?: string;
   duration: string;
   withoutLocation?: boolean;
+  manuallyEntered?: boolean;
   arrivalAt?: string;
   departureAt?: string;
 };
@@ -71,6 +78,13 @@ type HeroTripDraft = {
   planNote: string;
   otherWaitingMinutes?: number;
 };
+
+function scheduleInput(draft: HeroTripDraft) {
+  return JSON.stringify([
+    draft.tripMode, draft.pickup, draft.pickupPlace, draft.dropoff, draft.dropoffPlace, draft.departureAt,
+    draft.stops.filter((stop) => stop.place.trim() || stop.duration || stop.withoutLocation),
+  ]);
+}
 
 const emptyPassengers = (): PassengerCounts => ({
   adults: 0,
@@ -175,6 +189,8 @@ export function HeroBooking({
   const dictionary = useDictionary();
   const searchParams = useSearchParams();
   const planInputRef = useRef<HTMLInputElement>(null);
+  const planDialogRef = useRef<HTMLDialogElement>(null);
+  const planDialogId = useId();
   const [service, setService] = useState<ServiceId>(() => prefill?.service ?? "bus");
   const [travelType, setTravelType] = useState<QuoteTravelType | "">(
     () => prefill?.travelType ?? "",
@@ -183,6 +199,11 @@ export function HeroBooking({
     () => prefill?.travelTypeDetail ?? "",
   );
   const [planFile, setPlanFile] = useState<File | null>(null);
+  const [selectedPlanFile, setSelectedPlanFile] = useState<File | null>(null);
+  const [planDescription, setPlanDescription] = useState("");
+  const [submittedDescription, setSubmittedDescription] = useState("");
+  const [planContact, setPlanContact] = useState<Partial<OfferContactSubmit>>();
+  const [hasAnalyzedDescription, setHasAnalyzedDescription] = useState(false);
   const [draft, setDraft] = useState<HeroTripDraft>(() => {
     if (!prefill) return emptyDraft();
     const tripMode = prefill.tripMode ?? "oneWay";
@@ -224,29 +245,43 @@ export function HeroBooking({
     placeId: stop.placeId,
     arrivalAt: stop.arrivalAt,
     departureAt: stop.departureAt,
-    withoutLocation: stop.withoutLocation || !stop.place.trim() || (!stop.placeId && isUnlocatedPause(stop.place)),
+    withoutLocation: isUnlocatedStop(stop.place, stop.placeId, stop.withoutLocation, stop.manuallyEntered),
   }));
-  const routeStops = quoteStops.filter((stop) => !stop.withoutLocation).map((stop) => ({ label: stop.name, place: stop.placeId }));
+  const locatedStops = quoteStops.filter((stop) => !stop.withoutLocation);
+  const routeStops = locatedStops.map((stop) => ({ label: stop.name, place: stop.placeId }));
   const from = draft.pickup.trim();
   const to = draft.dropoff.trim();
-  const routeRequest = !isExcursionOrder && draft.tripMode && from && to && (from !== to || routeStops.length)
+  const noDriving = !isExcursionOrder && Boolean(from && to && !routeStops.length &&
+    sameRouteLocation(from, to, draft.pickupPlace, draft.dropoffPlace));
+  const routeRequest = !isExcursionOrder && draft.tripMode && from && to && !noDriving
     ? JSON.stringify({ from, to, fromPlace: draft.pickupPlace, toPlace: draft.dropoffPlace, stops: routeStops, locale: dictionary.locale })
     : "";
-  const [routeResult, setRouteResult] = useState<{ request: string; route: TripRoute } | null>(null);
-  const [departureChanged, setDepartureChanged] = useState(false);
+  const [routeResult, setRouteResult] = useState<{ request: string; route: TripRoute | null } | null>(null);
+  const [scheduleChanged, setScheduleChanged] = useState(false);
+  const routePending = Boolean(routeRequest && routeResult?.request !== routeRequest);
   const route = routeRequest && routeResult?.request === routeRequest ? routeResult.route : null;
-  const drivingMinutes = route?.durationMinutes ?? null;
+  const stopDrivingMinutes = new Map(locatedStops.map((stop, index) => [stop.id, route?.legMinutes?.[index]]));
+  const finalDrivingMinutes = route?.legMinutes?.[locatedStops.length];
+  const drivingMinutes = noDriving ? 0 : route?.durationMinutes ?? null;
+  const routeTimeUnavailable = Boolean(routeRequest && !routePending && drivingMinutes === null);
   const fixedArrival = draft.tripMode === "roundTrip" ? draft.returnAt : draft.arrivalAt;
-  const schedule = tripSchedule(draft.departureAt, quoteStops, route?.legMinutes, draft.otherWaitingMinutes,
-    isExcursionOrder || departureChanged ? undefined : fixedArrival);
+  const schedule = tripSchedule(draft.departureAt, quoteStops, noDriving ? [0] : route?.legMinutes, draft.otherWaitingMinutes,
+    isExcursionOrder || scheduleChanged ? undefined : fixedArrival);
   const scheduledStops = new Map(schedule.stops.map((stop) => [stop.id, stop]));
-  const autoArrival = draft.planDocumentName && !schedule.conflict ? schedule.arrivalAt : undefined;
+  const hasPlan = Boolean(draft.planDocumentName || hasAnalyzedDescription);
+  const autoArrival = hasPlan && !schedule.conflict ? schedule.arrivalAt : undefined;
   const minimumEnd = schedule.minimumArrivalAt ?? earliestArrival(draft.departureAt, drivingMinutes, quoteStops, draft.otherWaitingMinutes);
   const arrivalTooEarly = minimumEnd && fixedArrival && fixedArrival < minimumEnd;
-  const recalculatedEnd = (departureChanged || arrivalTooEarly) && !schedule.conflict && drivingMinutes !== null
+  const recalculatedEnd = (scheduleChanged || arrivalTooEarly) && !schedule.conflict && drivingMinutes !== null
     ? minimumEnd : undefined;
-  const arrivalAt = recalculatedEnd || draft.arrivalAt || autoArrival || "";
-  const returnAt = recalculatedEnd || draft.returnAt || autoArrival || "";
+  const arrivalAt = scheduleChanged ? recalculatedEnd || "" : recalculatedEnd || draft.arrivalAt || autoArrival || "";
+  const returnAt = scheduleChanged ? recalculatedEnd || "" : recalculatedEnd || draft.returnAt || autoArrival || "";
+  const dayDividers = routeDayDividers([
+    { departureAt: draft.departureAt },
+    ...draft.stops.map((stop) => scheduledStops.get(stop.id) ?? {}),
+    { arrivalAt: draft.tripMode === "roundTrip" ? returnAt : arrivalAt },
+  ]);
+  const finalDayDivider = dayDividers.at(-1)?.before;
   const minimumPlaceholder = drivingMinutes !== null && minimumEnd
     ? formatDateTimeDisplay(minimumEnd)
     : undefined;
@@ -259,6 +294,7 @@ export function HeroBooking({
     if (!routeRequest) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      let result: TripRoute | null = null;
       try {
         const response = await fetch("/api/route", {
           method: "POST",
@@ -266,14 +302,11 @@ export function HeroBooking({
           body: routeRequest,
           signal: controller.signal,
         });
-        if (!response.ok) return;
-        const { route } = await response.json();
-        if (!controller.signal.aborted && route) {
-          setRouteResult({ request: routeRequest, route });
-        }
+        if (response.ok) result = (await response.json()).route ?? null;
       } catch {
         // Keep the departure-time limit if the route estimate is unavailable.
       }
+      if (!controller.signal.aborted) setRouteResult({ request: routeRequest, route: result });
     }, 450);
     return () => {
       window.clearTimeout(timer);
@@ -298,16 +331,28 @@ export function HeroBooking({
   }, []);
 
   function patchDraft(patch: Partial<HeroTripDraft>) {
+    if (!isExcursionOrder && scheduleInput(draft) !== scheduleInput({ ...draft, ...patch })) {
+      setScheduleChanged(true);
+    }
     setDraft((current) => ({ ...current, ...patch }));
   }
 
   function applyExtracted(fields: ExtractedPlanFields) {
-    setDepartureChanged(false);
+    setScheduleChanged(false);
     const departure = splitDateTime(fields.departure || fields.pickupDate);
     const returning = splitDateTime(fields.returnAt);
-    const patch: Partial<HeroTripDraft> = {
-      arrivalAt: "", returnAt: "", otherWaitingMinutes: fields.otherWaitingMinutes,
-    };
+    const patch: Partial<HeroTripDraft> = {};
+    if (fields.otherWaitingMinutes !== undefined) patch.otherWaitingMinutes = fields.otherWaitingMinutes;
+    setPlanContact({
+      name: fields.name, company: fields.company, email: fields.email, phone: fields.phone,
+      heardAbout: fields.heardAbout, heardAboutDetail: fields.heardAboutDetail,
+      waterRequested: fields.waterRequested, requestNotes: fields.requestNotes,
+    });
+    if (fields.travelType) {
+      setTravelType(fields.travelType);
+      setTravelTypeDetail(fields.travelTypeDetail ?? "");
+      clearFieldError(setInvalid, "travelType", "travelTypeOther");
+    }
 
     if (fields.passengers) {
       const adults = Math.min(
@@ -338,24 +383,19 @@ export function HeroBooking({
       patch.tripMode = "roundTrip";
       patch.arrivalAt = "";
       patch.returnAt = endAt;
-    } else if (returning.date) {
-      patch.tripMode = "roundTrip";
-      patch.returnAt = endAt;
-      patch.arrivalAt = "";
-    } else if (fields.trip === "Transfer" || departure.date) {
-      patch.tripMode = "oneWay";
-      patch.returnAt = "";
-      patch.arrivalAt = endAt;
+    } else if (endAt) {
+      if (draft.tripMode === "roundTrip") patch.returnAt = endAt;
+      else patch.arrivalAt = endAt;
     }
 
-    patch.stops = (fields.stops ?? []).map((stop) => ({
-      ...newStop(stop.name, stop.waitMinutes),
-      arrivalAt: stop.arrivalAt,
-      departureAt: stop.departureAt,
-      withoutLocation: stop.withoutLocation,
-    }));
-    if (patch.tripMode === "roundTrip" && !(patch.stops && patch.stops.length > 0)) {
-      patch.stops = [newStop()];
+    if (fields.stops?.length || (pickup && dropoff)) {
+      patch.stops = (fields.stops ?? []).map((stop) => ({
+        ...newStop(stop.name, stop.waitMinutes),
+        arrivalAt: stop.arrivalAt,
+        departureAt: stop.departureAt,
+        withoutLocation: stop.withoutLocation,
+      }));
+      if (patch.tripMode === "roundTrip" && !patch.stops.length) patch.stops = [newStop()];
     }
     if (fields.trip) {
       const matched = serviceFromTrip(fields.trip);
@@ -365,17 +405,22 @@ export function HeroBooking({
     setDraft((current) => ({ ...current, ...patch, pickupPlace: patch.pickup === undefined ? current.pickupPlace : "", dropoffPlace: patch.dropoff === undefined ? current.dropoffPlace : "" }));
   }
 
-  async function readTravelPlan(file: File) {
+  async function readTravelPlan() {
+    const file = selectedPlanFile;
+    const description = planDescription.trim();
+    if (readingPlan || (!file && !description)) return;
+    setSubmittedDescription(description);
+    planDialogRef.current?.close();
     setReadingPlan(true);
     setPlanError("");
+    setPlanFile(file);
+    setDraft((current) => ({ ...current, planDocumentName: file?.name ?? null, planNote: "" }));
     try {
-      const result = await parsePlanDocument(file, dictionary.locale);
+      const result = await parsePlanDocument(file, dictionary.locale, description);
       applyExtracted(result.fields);
-      setPlanFile(file);
-      setDraft((current) => ({
-        ...current,
-        planDocumentName: file.name,
-        planNote: result.summary?.trim() || dictionary.pricing.aiFilled(file.name),
+      setHasAnalyzedDescription(Boolean(description));
+      if (file) setDraft((current) => ({
+        ...current, planNote: result.summary?.trim() || dictionary.pricing.aiFilled(file.name),
       }));
     } catch (caught) {
       const code =
@@ -393,8 +438,6 @@ export function HeroBooking({
                 ? caught.message
                 : dictionary.pricing.documentReadError;
       setPlanError(message || dictionary.pricing.documentReadError);
-      setPlanFile(file);
-      setDraft((current) => ({ ...current, planDocumentName: file.name, planNote: "" }));
     } finally {
       setReadingPlan(false);
     }
@@ -416,13 +459,12 @@ export function HeroBooking({
       setPlanError(dictionary.pricing.documentTooLarge);
       return;
     }
-    setPlanFile(file);
-    setDraft((current) => ({ ...current, planDocumentName: file.name }));
-    void readTravelPlan(file);
+    setSelectedPlanFile(file);
   }
 
   function clearTravelPlan() {
     setPlanError("");
+    setSelectedPlanFile(null);
     setPlanFile(null);
     setDraft((current) => ({ ...current, planDocumentName: null, planNote: "" }));
     if (planInputRef.current) planInputRef.current.value = "";
@@ -477,6 +519,7 @@ export function HeroBooking({
       stops: stops.length > 0 ? encodeStops(stops) : undefined,
       otherWaitingMinutes: draft.otherWaitingMinutes?.toString(),
       planDocument: draft.planDocumentName || draft.planNote || undefined,
+      planDescription: planDescription.trim() || undefined,
       excursionSlug: excursionSlug || undefined,
       excursionTitle: catalogTitle || undefined,
     };
@@ -501,7 +544,7 @@ export function HeroBooking({
         errors.add("pickup");
         errors.add("dropoff");
       }
-      const canCalculate = Boolean(draft.planDocumentName && routeRequest);
+      const canCalculate = !scheduleChanged && Boolean(hasPlan && routeRequest);
       if (draft.tripMode === "oneWay" && ((!arrivalAt && !canCalculate) || isPastTravelDate(arrivalAt, minimum) || (arrivalAt && minimumEnd && arrivalAt < minimumEnd))) {
         errors.add("arrivalAt");
       }
@@ -514,7 +557,12 @@ export function HeroBooking({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (schedule.conflict || recalculatedEnd) return;
+    if (readingPlan) return;
+    if (!isExcursionOrder && planDescription.trim() && planDescription.trim() !== submittedDescription) {
+      planDialogRef.current?.showModal();
+      return;
+    }
+    if (schedule.conflict || routePending || recalculatedEnd) return;
     const errors = collectErrors();
     if (errors.size > 0) {
       setInvalid(errors);
@@ -552,7 +600,7 @@ export function HeroBooking({
   const showReturnFields = displayedTripMode === "roundTrip";
   const showDestinationFields = displayedTripMode === "oneWay";
   const stopsExpanded = draft.stops.length > 0;
-  const formReady = !recalculatedEnd && collectErrors().size === 0;
+  const formReady = !routePending && !recalculatedEnd && collectErrors().size === 0;
   const travelMinimum = rigaTravelMinimum();
   const pastTravelDate = isPastTravelDate(excursionDate || draft.departureAt, travelMinimum) ||
     (!isExcursionOrder && isPastTravelDate(draft.tripMode === "roundTrip" ? returnAt : arrivalAt, travelMinimum));
@@ -567,7 +615,7 @@ export function HeroBooking({
       ? isExcursionOrder
         ? "relative flex min-h-[22rem] w-full flex-col overflow-visible rounded-2xl border border-white/12 bg-black/55 p-4 pb-28 shadow-[0_28px_70px_-40px_rgba(0,0,0,0.95)] backdrop-blur-md sm:min-h-[26rem] sm:p-6 sm:pb-32"
         : "relative flex max-h-[min(36rem,calc(100dvh-8rem))] w-full flex-col overflow-y-auto rounded-2xl border border-white/12 bg-black/55 p-3 shadow-[0_28px_70px_-40px_rgba(0,0,0,0.95)] backdrop-blur-md sm:p-5"
-      : "relative flex max-h-[min(34rem,calc(100svh-var(--site-header-height)-5.5rem))] w-full flex-col overflow-visible rounded-none border-y border-white/12 bg-black/50 p-3 shadow-[0_28px_70px_-40px_rgba(0,0,0,0.95)] backdrop-blur-md sm:rounded-2xl sm:border sm:p-6 lg:max-h-[calc(100svh-var(--site-header-height)-4rem)]";
+      : "relative flex w-full flex-col overflow-visible rounded-none border-y border-white/12 bg-black/50 p-3 shadow-[0_28px_70px_-40px_rgba(0,0,0,0.95)] backdrop-blur-md sm:rounded-2xl sm:border sm:p-6";
 
   return (
     <div className="hero-booking-enter w-full">
@@ -709,62 +757,19 @@ export function HeroBooking({
                   })}
                 </div>
 
-                {draft.planDocumentName ? (
-                  <div
-                    className={`col-start-2 row-start-1 flex h-10 min-w-0 w-full items-center justify-center gap-1 rounded-full border px-2 text-[10px] sm:col-start-1 sm:justify-start sm:gap-1.5 sm:px-2.5 ${
-                      readingPlan
-                        ? "border-champagne/45 bg-champagne/10 text-ivory"
-                        : "border-white/18 bg-white/5 text-ivory/85"
-                    }`}
-                  >
-                    {readingPlan ? (
-                      <span className="doc-read-spinner h-3 w-3 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <AttachmentIcon />
-                    )}
-                    <span
-                      className="min-w-0 truncate"
-                      title={
-                        readingPlan
-                          ? dictionary.pricing.readingWithAi
-                          : draft.planDocumentName
-                      }
-                    >
-                      {readingPlan
-                        ? dictionary.pricing.readingWithAi
-                        : draft.planDocumentName}
-                    </span>
-                    {!readingPlan ? (
-                      <button
-                        type="button"
-                        onClick={clearTravelPlan}
-                        className="ml-auto shrink-0 text-ivory/60 hover:text-ivory"
-                        aria-label={dictionary.hero.removeStop}
-                      >
-                        −
-                      </button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <label
-                    className="col-start-2 row-start-1 inline-flex h-10 w-full min-w-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-white/18 px-2 text-[10px] font-semibold tracking-wide text-ivory/90 hover:bg-white/8 sm:col-start-1"
-                    title={dictionary.hero.attachTravelPlan}
-                  >
-                    <AttachmentIcon />
-                    <span className="truncate">{dictionary.hero.attachTravelPlan}</span>
-                    <input
-                      ref={planInputRef}
-                      type="file"
-                      accept={documentTypes.join(",")}
-                      className="sr-only"
-                      disabled={readingPlan}
-                      onChange={(event) => {
-                        chooseTravelPlan(event.target.files?.[0]);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-controls={planDialogId}
+                  disabled={readingPlan}
+                  onClick={() => planDialogRef.current?.showModal()}
+                  className="col-start-2 row-start-1 inline-flex h-10 w-full min-w-0 items-center justify-between gap-1 rounded-full border border-white/18 px-2 text-[10px] font-semibold tracking-wide text-ivory/90 hover:bg-white/8 sm:col-start-1 sm:px-2.5"
+                >
+                  <span className="truncate">{dictionary.hero.attachTravelPlan}</span>
+                  <svg className="size-3.5 shrink-0" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="m4 6 4 4 4-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+                  </svg>
+                </button>
 
                 <PassengerField
                   className="col-start-3 row-start-1 min-w-0 w-full"
@@ -900,7 +905,6 @@ export function HeroBooking({
                     invalid={invalid.has("departureAt")}
                     className="h-9 rounded-full sm:h-10"
                     onChange={(value) => {
-                      if (value !== draft.departureAt) setDepartureChanged(true);
                       patchDraft({
                         departureAt: value,
                       });
@@ -920,11 +924,18 @@ export function HeroBooking({
                     >
                       {draft.stops.map((stop, index) => {
                         const scheduled = scheduledStops.get(stop.id);
+                        const legDuration = stopDrivingMinutes.get(stop.id);
+                        const { before, beforeDeparture } = dayDividers[index + 1];
                         return (
                           <div
                             key={stop.id}
                             className="grid grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_2.25rem] items-center gap-x-2"
                           >
+                            {legDuration != null && (
+                              <BookingLegDuration className="col-span-full" label={dictionary.quote.drivingTime}
+                                duration={formatDuration(legDuration, dictionary.locale)} />
+                            )}
+                            {before && <RouteDayDivider date={before} className="col-span-full pl-9" />}
                             <RouteMarker kind="stop" />
                             <PlaceField
                               name={`stop-${stop.id}`}
@@ -937,7 +948,9 @@ export function HeroBooking({
                               onPlaceChange={(place, placeId) => {
                                 patchDraft({
                                   stops: draft.stops.map((item) =>
-                                    item.id === stop.id ? { ...item, place, placeId } : item,
+                                    item.id === stop.id ? {
+                                      ...item, place, placeId, withoutLocation: undefined, manuallyEntered: !placeId,
+                                    } : item,
                                   ),
                                 });
                               }}
@@ -973,43 +986,32 @@ export function HeroBooking({
                             >
                               −
                             </button>
-                            <label className="col-span-3 col-start-2 flex items-center gap-2 text-xs text-ivory/75">
-                              <input type="checkbox" checked={scheduled?.withoutLocation ?? false}
-                                disabled={(!stop.place.trim() && !stop.withoutLocation && Boolean(stop.duration)) ||
-                                  (!stop.placeId && isUnlocatedPause(stop.place))}
-                                onChange={(event) => {
-                                  const withoutLocation = event.target.checked;
-                                  patchDraft({
-                                    stops: draft.stops.map((item) => item.id === stop.id ? { ...item, withoutLocation } : item),
-                                  });
-                                }} />
-                              {dictionary.hero.pauseWithoutLocation}
-                            </label>
-                            {draft.planDocumentName && stop.place.trim() && !scheduled?.withoutLocation && (
-                              <div className="col-start-2 col-span-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2">
+                            <p className="col-span-3 col-start-2 text-xs text-ivory/75">
+                              {scheduled?.withoutLocation !== false
+                                ? dictionary.hero.pauseWithoutLocation
+                                : dictionary.hero.pauseWithLocation}
+                            </p>
+                            {stop.place.trim() && !scheduled?.withoutLocation && (
+                              <div className={`col-start-2 col-span-3 grid grid-cols-1 items-end gap-2 ${beforeDeparture ? "" : "sm:grid-cols-2"}`}>
                                 <div className="text-xs text-ivory/75">
-                                  {stop.arrivalAt ? (
-                                    <DateTimeField
-                                      label={dictionary.hero.arrivalAt}
-                                      value={stop.arrivalAt}
-                                      minuteStep={1}
-                                      min={scheduled?.arrivalAt}
-                                      onChange={(arrivalAt) => patchDraft({
-                                        stops: draft.stops.map((item) => item.id === stop.id ? { ...item, arrivalAt } : item),
-                                      })}
-                                    />
-                                  ) : (
-                                    <p>{dictionary.hero.arrivalAt} · {scheduled?.arrivalAt ? formatDateTimeDisplay(scheduled.arrivalAt) : "—"}</p>
-                                  )}
+                                  <DateTimeField
+                                    label={dictionary.hero.arrivalAt}
+                                    value={scheduled?.arrivalAt || ""}
+                                    minuteStep={1}
+                                    min={scheduled?.earliestArrivalAt}
+                                    onChange={(arrivalAt) => patchDraft({
+                                      stops: draft.stops.map((item) => item.id === stop.id ? { ...item, arrivalAt } : item),
+                                    })}
+                                  />
                                   <p>{dictionary.hero.stopDuration} · {scheduled?.arrivalAt && scheduled.departureAt ? formatWaitingHours(scheduled.waitMinutes) : "—"}</p>
                                 </div>
+                                {beforeDeparture && <RouteDayDivider date={beforeDeparture} />}
                                 <DateTimeField
                                   label={dictionary.hero.departureAt}
                                   value={stop.departureAt || scheduled?.departureAt || ""}
                                   minuteStep={1}
-                                  min={scheduled?.arrivalAt}
+                                  min={scheduled?.earliestDepartureAt}
                                   onChange={(departureAt) => {
-                                    if (departureAt !== (stop.departureAt || scheduled?.departureAt)) setDepartureChanged(true);
                                     patchDraft({
                                       stops: draft.stops.map((item) => item.id === stop.id ? { ...item, departureAt } : item),
                                     });
@@ -1026,6 +1028,13 @@ export function HeroBooking({
                 {schedule.conflict && <p role="alert" className="pl-9 text-sm text-champagne">{dictionary.hero.stopTimeConflict}</p>}
               </div>
 
+              {finalDrivingMinutes != null && (showDestinationFields || showReturnFields) && (
+                <BookingLegDuration label={dictionary.quote.drivingTime}
+                  duration={formatDuration(finalDrivingMinutes, dictionary.locale)} />
+              )}
+              {finalDayDivider && (showDestinationFields || showReturnFields) && (
+                <RouteDayDivider date={finalDayDivider} className="pl-9" />
+              )}
               <div
                 className={`hero-route-morph relative grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 ${
                   showDestinationFields || showReturnFields
@@ -1063,7 +1072,7 @@ export function HeroBooking({
                       invalid={invalid.has("arrivalAt")}
                       className="h-9 rounded-full sm:h-10"
                       onChange={(value) => {
-                        setDepartureChanged(false);
+                        setScheduleChanged(false);
                         patchDraft({ arrivalAt: value });
                         clearFieldError(setInvalid, "arrivalAt");
                       }}
@@ -1085,7 +1094,7 @@ export function HeroBooking({
                       invalid={invalid.has("returnAt")}
                       className="h-9 rounded-full sm:h-10"
                       onChange={(value) => {
-                        setDepartureChanged(false);
+                        setScheduleChanged(false);
                         patchDraft({ returnAt: value });
                         clearFieldError(setInvalid, "returnAt");
                       }}
@@ -1113,6 +1122,7 @@ export function HeroBooking({
           </div>
         )}
 
+        {routeTimeUnavailable && <p role="status" className="mt-2 text-xs text-champagne">{dictionary.hero.routeTimeUnavailable}</p>}
         {pastTravelDate || invalid.size > 0 ? (
           <p role="alert" className="mt-2 text-[11px] text-red-200">
             {pastTravelDate ? dictionary.hero.pastTravelDate : dictionary.hero.heroMissingFields}
@@ -1121,17 +1131,92 @@ export function HeroBooking({
 
         <button
           type="submit"
-          disabled={readingPlan || Boolean(recalculatedEnd)}
+          disabled={readingPlan || routePending || Boolean(recalculatedEnd)}
           className={`order-button mt-3 w-full shrink-0 text-xs sm:text-sm ${formReady ? "field-ready-glow" : ""}`}
         >
           {dictionary.hero.getOffer}
         </button>
       </form>
 
+      {!isExcursionOrder && (
+        <dialog
+          ref={planDialogRef}
+          id={planDialogId}
+          aria-labelledby={`${planDialogId}-title`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
+          className="popup-enter m-auto w-[min(25rem,calc(100vw-1.5rem))] rounded-2xl border border-white/15 bg-card p-0 text-ivory shadow-xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+        >
+          <div className="grid gap-4 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id={`${planDialogId}-title`} className="font-serif text-xl">{dictionary.hero.attachTravelPlan}</h2>
+              <button
+                type="button"
+                aria-label={dictionary.hero.contactClose}
+                onClick={() => planDialogRef.current?.close()}
+                className="grid size-8 place-items-center rounded-full text-xl text-ivory/70 hover:bg-white/10 hover:text-white"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => planInputRef.current?.click()}
+                className="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 px-3 py-2 text-sm hover:bg-white/10"
+              >
+                <AttachmentIcon />
+                {dictionary.staffDashboard.addDocument}
+              </button>
+              <input
+                ref={planInputRef}
+                type="file"
+                accept={documentTypes.join(",")}
+                hidden
+                disabled={readingPlan}
+                onChange={(event) => {
+                  chooseTravelPlan(event.currentTarget.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+              {selectedPlanFile && (
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate" title={selectedPlanFile.name}>{selectedPlanFile.name}</span>
+                  <button type="button" onClick={clearTravelPlan} className="shrink-0 text-ivory/70 underline hover:text-white">
+                    {dictionary.pricing.removeDocument}
+                  </button>
+                </div>
+              )}
+              {planError && <p role="alert" className="text-xs text-red-300">{planError}</p>}
+            </div>
+            <label className="grid gap-1.5 text-sm text-ivory/85">
+              {dictionary.hero.planDescription}
+              <textarea
+                value={planDescription}
+                onChange={(event) => setPlanDescription(event.currentTarget.value)}
+                rows={4}
+                maxLength={MAX_PLAN_DESCRIPTION_LENGTH}
+                className="w-full resize-y rounded-xl border border-white/20 bg-night p-3 text-sm text-ivory"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={readingPlan || (!selectedPlanFile && !planDescription.trim())}
+              onClick={() => void readTravelPlan()}
+              className="order-button w-full"
+            >
+              {dictionary.hero.sendPlanInformation}
+            </button>
+          </div>
+        </dialog>
+      )}
+
       <OfferRequestDialog
         passengerCount={totalPassengers(draft.passengers)}
         open={dialogOpen}
         phase={phase}
+        initialContact={planContact}
         onClose={closeDialog}
         onContactSubmit={submitContact}
       />
@@ -1145,6 +1230,15 @@ function normalizePlace(value: string) {
 
 function placesMatch(a: string, b: string) {
   return normalizePlace(a) === normalizePlace(b);
+}
+
+function BookingLegDuration({ label, duration, className = "" }: { label: string; duration: string | null; className?: string }) {
+  return (
+    <p className={`grid grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-2 py-1 text-xs text-champagne ${className}`}>
+      <RouteBusIcon className="size-4 justify-self-center" />
+      <span>{label} · {duration}</span>
+    </p>
+  );
 }
 
 function AttachmentIcon() {

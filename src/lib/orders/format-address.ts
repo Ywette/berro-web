@@ -13,6 +13,16 @@ export function splitRoutePlace(place: string) {
   return { name: place };
 }
 
+export function hasWrittenStreetAddress(place: string) {
+  return Boolean(splitRoutePlace(place).address) ||
+    (/\d/u.test(place) && /(?<!\p{L})(?:iela|bulvāris|gatve|prospekts|ceļš|laukums|aleja|puiestee|pst|tänav|tn|maantee|mnt|street|st|road|rd|avenue|ave|boulevard|blvd|rue|straße|strasse|ulica)(?!\p{L})/iu.test(place)) ||
+    /^\s*\d+[\p{L}/-]*\s+\p{L}[^,]+,/u.test(place);
+}
+
+export function sameRouteLocation(from: string, to: string, fromId?: string, toId?: string) {
+  return fromId && toId ? fromId === toId : from.trim() === to.trim();
+}
+
 const countryCodes = ["LV", "LT", "EE", "PL", "FI", "SE", "NO", "DK", "DE", "FR", "GB", "IE", "NL", "BE", "LU", "CZ", "SK", "AT", "CH", "IT", "ES", "PT", "IS", "UA", "BY", "RU", "MD", "RO", "BG", "HU", "HR", "SI", "RS", "BA", "ME", "MK", "AL", "GR", "TR", "US", "CA"];
 const countryNames = new Map<string, string>();
 for (const locale of ["lv", "en", "fr", "ru"]) {

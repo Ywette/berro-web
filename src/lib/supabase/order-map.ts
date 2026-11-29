@@ -27,6 +27,7 @@ export type OrderRow = {
   travel_type: string | null;
   travel_type_detail: string | null;
   plan_document: string | null;
+  plan_description?: string | null;
   plan_document_path: string | null;
   status: string;
   completed_statuses?: string[] | null;
@@ -82,6 +83,7 @@ export function staffOrderFromRow(row: OrderRow): StaffOrder {
     travelType: row.travel_type,
     travelTypeDetail: row.travel_type_detail,
     planDocument: row.plan_document,
+    planDescription: row.plan_description ?? null,
     planDocumentPath: row.plan_document_path,
     status: isOrderStatus(row.status) ? row.status : "new",
     completedStatuses: Array.from(new Set([

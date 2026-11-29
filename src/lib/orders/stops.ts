@@ -1,3 +1,5 @@
+import { hasWrittenStreetAddress } from "@/lib/orders/format-address";
+
 export const DEFAULT_STOP_WAIT_MINUTES = 15;
 export const MAX_STOP_WAIT_MINUTES = 24 * 60;
 
@@ -27,6 +29,11 @@ export function normalizeStopName(name: string) {
 export function isUnlocatedPause(name: string) {
   return /^(?:(?:čuru|tualetes|atpūtas|kafijas|pusdienu|ēšanas) pauze|pauze|(?:restroom|toilet|bathroom|rest|coffee|lunch) break|break|pause)(?:\s+(?:#\s*|nr\.?\s*)?\d+)?$/iu
     .test(normalizeStopName(name));
+}
+
+export function isUnlocatedStop(name: string, placeId?: string, withoutLocation?: boolean, manuallyEntered = false) {
+  return !name.trim() || (!placeId && isUnlocatedPause(name)) ||
+    (withoutLocation ?? (!placeId && manuallyEntered && !hasWrittenStreetAddress(name)));
 }
 
 export function createStop(

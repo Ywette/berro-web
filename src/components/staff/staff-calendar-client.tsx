@@ -59,6 +59,7 @@ type Labels = {
   fleetSection: string;
   fleetKinds: Record<FleetFilterKind, string>;
   orderSection: string;
+  price: string;
   departureDate: string;
   orderReserved: string;
   orderReady: string;
@@ -185,6 +186,10 @@ export function StaffCalendarClient({
     year: "numeric",
     timeZone: "UTC",
   }).format(cursor);
+  const priceFormat = useMemo(() => new Intl.NumberFormat(intlLocales[locale], {
+    style: "currency",
+    currency: "EUR",
+  }), [locale]);
 
   const days = useMemo(() => buildMonthDays(year, month), [year, month]);
   const weekdayLabels = useMemo(() => {
@@ -597,16 +602,19 @@ export function StaffCalendarClient({
 
       {(orderGroups.length > 0 || freeResources.length > 0) && (
         <section className="overflow-x-auto rounded-2xl border border-line bg-card p-4 sm:p-5">
-          <div className="min-w-[740px]">
+          <div className="min-w-[860px]">
             <div className={`${flowGridClass} px-3 pb-3 text-sm font-semibold text-ivory`}>
               <h2>{labels.departureDate}</h2>
               <h2>{labels.orderSection}</h2>
               <h2>{labels.fleetSection}</h2>
               <h2>{labels.employeesSection}</h2>
+              <h2 className="text-right">{labels.price}</h2>
             </div>
             <div className="divide-y divide-line border-t border-line">
               {orderGroups.map((group) => (
-                <OrderFlow key={group.order.id} group={group} onOpen={() => openOrderSummary([group.order])} />
+                <OrderFlow key={group.order.id} group={group}
+                  price={group.order.price == null ? "—" : priceFormat.format(group.order.price)}
+                  onOpen={() => openOrderSummary([group.order])} />
               ))}
               {freeResources.length > 0 && (
                 <div className={`${flowGridClass} px-3 py-3`}>
@@ -761,12 +769,12 @@ function ResourceWeek({
   );
 }
 
-const flowGridClass = "grid grid-cols-[8rem_repeat(3,minmax(0,1fr))] gap-x-8";
+const flowGridClass = "grid grid-cols-[8rem_repeat(3,minmax(0,1fr))_8rem] gap-x-8";
 const flowCardClass = "relative min-w-0 rounded-lg border border-line bg-night px-3 py-2 text-sm break-words text-ivory";
 const flowLinkClass = "before:absolute before:top-5 before:right-full before:w-8 before:border-t before:border-burgundy after:absolute after:top-[17px] after:right-full after:border-y-[4px] after:border-l-[5px] after:border-y-transparent after:border-l-burgundy";
 const flowBranchClass = "relative before:absolute before:top-0 before:-left-4 before:h-full before:border-l before:border-burgundy first:before:top-5 first:before:h-[calc(100%-1.25rem)] last:before:h-5 only:before:hidden [&:not(:first-child)>div]:before:w-4";
 
-function OrderFlow({ group, onOpen }: { group: OrderGroup; onOpen: () => void }) {
+function OrderFlow({ group, price, onOpen }: { group: OrderGroup; price: string; onOpen: () => void }) {
   return (
     <div className={`${flowGridClass} items-start px-3 py-3`}>
       <time dateTime={group.order.departureOn ?? undefined} className="py-2 text-sm tabular-nums text-mist">
@@ -794,6 +802,7 @@ function OrderFlow({ group, onOpen }: { group: OrderGroup; onOpen: () => void })
       {group.vehicles.length === 0 && group.directDrivers.length > 0 && (
         <FlowDrivers drivers={group.directDrivers} crossVehicleColumn />
       )}
+      <p className="col-start-5 row-start-1 py-2 text-right text-sm tabular-nums text-ivory">{price}</p>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { parseLocale, type Locale } from "@/lib/i18n/locale";
 import { extractPlanFieldsWithAi } from "@/lib/plan-document/ai-extract";
+import { dictionaries } from "@/lib/i18n/dictionary";
+import { MAX_PLAN_DESCRIPTION_LENGTH } from "@/lib/plan-document/types";
 import {
   PlanDocumentReadError,
   readPlanDocumentFile,
@@ -10,15 +12,24 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const file = form.get("file");
     const locale = parseLocale(String(form.get("locale") ?? ""));
+    const descriptionField = form.get("description");
+    const description = typeof descriptionField === "string"
+      ? descriptionField.replaceAll("\u0000", "").replace(/\r\n?/g, "\n").trim() : "";
+    if (description.length > MAX_PLAN_DESCRIPTION_LENGTH) {
+      return Response.json({ error: "too_large", message: dictionaries[locale].hero.planDescriptionTooLong }, { status: 413 });
+    }
 
-    if (!(file instanceof File)) {
+    if (!(file instanceof File) && !description) {
       return Response.json(
-        { error: "missing", message: "Upload a document file." },
+        { error: "missing", message: dictionaries[locale].hero.planInputRequired },
         { status: 400 },
       );
     }
 
-    const text = await readPlanDocumentFile(file);
+    const document = file instanceof File ? (await readPlanDocumentFile(file)).trim() : "";
+    const text = description && document
+      ? `Traveler's description:\n${description}\n\nAttached document:\n${document}`
+      : description || document;
     if (!text.trim()) {
       return Response.json(
         {
@@ -29,7 +40,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const ai = await extractPlanFieldsWithAi(text, locale);
+    const ai = await extractPlanFieldsWithAi(document, locale, description);
     if (ai.status !== "ok") {
       const errorCode =
         ai.status === "missing_key"

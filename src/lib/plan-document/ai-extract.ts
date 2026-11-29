@@ -2,6 +2,9 @@ import type { Locale } from "@/lib/i18n/locale";
 import { DEFAULT_STOP_WAIT_MINUTES, isUnlocatedPause, localDateTime } from "@/lib/orders/stops";
 import type { ExtractedPlanFields, PlanTripKind } from "@/lib/plan-document/types";
 import { quoteTripKinds } from "@/lib/quote-trips";
+import { isQuoteTravelType, quoteTravelTypes } from "@/lib/quote-travel-types";
+import { isQuoteHeardAboutSource, quoteHeardAboutSources } from "@/lib/quote-heard-about";
+import { ORDER_REQUEST_NOTES_MAX_LENGTH } from "@/lib/orders/session-orders";
 
 const openaiUrl = "https://api.openai.com/v1/chat/completions";
 const defaultModel = "gpt-4o-mini";
@@ -26,12 +29,16 @@ export type AiExtractResult = {
 export async function extractPlanFieldsWithAi(
   text: string,
   locale: Locale = "lv",
+  description = "",
 ): Promise<AiExtractResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return { fields: null, summary: "", status: "missing_key" };
 
   const model = process.env.OPENAI_MODEL?.trim() || defaultModel;
-  const document = text.replace(/\u0000/g, "").trim().slice(0, maxPromptChars);
+  const attachment = text.replace(/\u0000/g, "").trim().slice(0, maxPromptChars);
+  const document = description && attachment
+    ? `Traveler's description:\n${description}\n\nAttached document:\n${attachment}`
+    : description || attachment;
   if (!document) return { fields: null, summary: "", status: "empty" };
 
   const summaryLanguage = summaryLanguages[locale];
@@ -54,7 +61,12 @@ export async function extractPlanFieldsWithAi(
             content: [
               "You extract fields for a Latvian coach booking form from a travel plan.",
               "Use only facts written in the document. Reply with JSON only.",
+              "The travel plan can contain a traveler's description, an attached document, or both. Use both sources together. If the description explicitly corrects the attachment, use the correction.",
               "Use null for anything not stated. Do not invent contact details, places, times, or passenger counts.",
+              "- Extract name, company, email, and phone for the person or organization requesting the booking.",
+              `- travelType is one of ${quoteTravelTypes.join(", ")} or null. Use travelTypeDetail only for "other".`,
+              `- heardAbout is one of ${quoteHeardAboutSources.join(", ")} only when the traveler says how they found Berro Travel. Use heardAboutDetail only for "other".`,
+              "- waterRequested is true if water on board is requested, false if explicitly declined, or null if unspecified. Put additional requirements that have no dedicated form field into requestNotes, keeping the original language.",
               "Field mapping:",
               '- pickup = journey start place / "Izbraukšana no" / from / origin / first departure point',
               '- dropoff = journey finish place / "Galamērķis" / final destination of the listed itinerary',
@@ -79,7 +91,7 @@ export async function extractPlanFieldsWithAi(
           },
           {
             role: "user",
-            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"email":null,"phone":null,"pickup":null,"dropoff":null,"departure":null,"returnsToPickup":null,"returnPickup":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
+            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"company":null,"email":null,"phone":null,"travelType":null,"travelTypeDetail":null,"heardAbout":null,"heardAboutDetail":null,"waterRequested":null,"requestNotes":null,"pickup":null,"dropoff":null,"departure":null,"returnsToPickup":null,"returnPickup":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
           },
         ],
       }),
@@ -106,7 +118,6 @@ export async function extractPlanFieldsWithAi(
 
     const summary = cleanText((parsed as Record<string, unknown>).summary, 320) ?? "";
     const fields = sanitizeFields(parsed);
-    if (fields?.returnAt && !fields.trip) fields.trip = "Excursions";
     if (fields && summary) fields.travelPlan = summary;
 
     return fields || summary
@@ -141,6 +152,19 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
 
   const name = cleanText(raw.name, 80);
   if (name && name.length >= 2 && !/\d{3,}/.test(name)) fields.name = name;
+  const company = cleanText(raw.company, 150);
+  if (company) fields.company = company;
+  if (typeof raw.travelType === "string" && isQuoteTravelType(raw.travelType)) {
+    fields.travelType = raw.travelType;
+    if (raw.travelType === "other") fields.travelTypeDetail = cleanText(raw.travelTypeDetail, 150);
+  }
+  if (typeof raw.heardAbout === "string" && isQuoteHeardAboutSource(raw.heardAbout)) {
+    fields.heardAbout = raw.heardAbout;
+    if (raw.heardAbout === "other") fields.heardAboutDetail = cleanText(raw.heardAboutDetail, 150);
+  }
+  if (typeof raw.waterRequested === "boolean") fields.waterRequested = raw.waterRequested;
+  const requestNotes = cleanText(raw.requestNotes, ORDER_REQUEST_NOTES_MAX_LENGTH);
+  if (requestNotes) fields.requestNotes = requestNotes;
 
   const email = cleanText(raw.email, 120);
   if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = email;

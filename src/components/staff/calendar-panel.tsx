@@ -60,6 +60,7 @@ export async function CalendarPanel() {
         fleetSection: dictionary.staffDashboard.fleet,
         fleetKinds: dictionary.staffDashboard.calendarFleetKinds,
         orderSection: dictionary.staffDashboard.ordersTitle,
+        price: dictionary.staffDashboard.orderPrice,
         departureDate: dictionary.quote.departureDate,
         orderReserved: dictionary.staffDashboard.calendarOrderReserved,
         orderReady: dictionary.staffDashboard.calendarOrderReady,

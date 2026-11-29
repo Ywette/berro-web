@@ -92,9 +92,8 @@ export async function updateOrderCalculation(id: string, version: string, calcul
     .eq("id", id).eq("updated_at", version).maybeSingle();
   if (readError || !existing) return { error: readError ? "failed" : "changed" } as const;
   if (!Object.hasOwn(existing, "completed_statuses")) return { error: "statusCollectionSetup" } as const;
-  if (!Object.hasOwn(existing, "calculation") || !Object.hasOwn(existing, "price")) {
-    return { error: "calculationSetup" } as const;
-  }
+  if (!Object.hasOwn(existing, "price")) return { error: "priceSetup" } as const;
+  if (!Object.hasOwn(existing, "calculation")) return { error: "calculationSetup" } as const;
 
   const details = { vehicleCost, extraExpenses } as OrderCalculation;
   const { data, error } = await db.from("orders").update({
@@ -104,6 +103,7 @@ export async function updateOrderCalculation(id: string, version: string, calcul
     updated_at: new Date().toISOString(),
   }).eq("id", id).eq("updated_at", version).select("*").maybeSingle();
   if (error) console.error("[orders] calculation update failed", error.code, error.message);
+  if (error?.code === "23514" && /orders_status_check/.test(error.message)) return { error: "statusSetup" } as const;
   if (error || !data) return { error: error ? "failed" : "changed" } as const;
   revalidatePath("/staff/orders");
   revalidatePath("/staff/calendar");

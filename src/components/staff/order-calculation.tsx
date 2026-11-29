@@ -23,13 +23,13 @@ export function OrderCalculationForm({ order, disabled, onSaved, onLockChange, o
     const saved = order.calculation;
     const legacy = saved && "fuelPrice" in saved;
     return {
-      vehicleCost: legacy ? String(order.price ?? "") : saved ? String(saved.vehicleCost) : "",
-      extraExpenses: legacy ? "0" : saved ? String(saved.extraExpenses) : "",
+      vehicleCost: String(legacy ? order.price ?? "" : saved?.vehicleCost ?? order.price ?? ""),
+      extraExpenses: legacy ? "" : String(saved?.extraExpenses ?? ""),
     };
   });
-  const entries = Object.values(values);
-  const valid = entries.every((value) => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 1_000_000);
-  const numeric = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)])) as OrderCalculation;
+  const numeric = { vehicleCost: Number(values.vehicleCost), extraExpenses: Number(values.extraExpenses) };
+  const valid = values.vehicleCost.trim() !== "" &&
+    Object.values(numeric).every((value) => Number.isFinite(value) && value >= 0 && value <= 1_000_000);
   const price = valid ? calculationTotal(numeric) : null;
   const fields: Array<[keyof OrderCalculation, string]> = [
     ["vehicleCost", dictionary.staffDashboard.rentalPrice],
@@ -47,7 +47,9 @@ export function OrderCalculationForm({ order, disabled, onSaved, onLockChange, o
       const staff = dictionary.staffDashboard;
       const result = await updateOrderCalculation(order.id, order.updatedAt, numeric);
       if (result.error) {
-        setError(result.error === "calculationSetup" ? staff.calculationSetup : staff.orderEdit[result.error]);
+        const schemaErrors = { calculationSetup: staff.calculationSetup, priceSetup: staff.priceSetup };
+        setError(result.error === "calculationSetup" || result.error === "priceSetup"
+          ? schemaErrors[result.error] : staff.orderEdit[result.error]);
         return;
       }
       onSaved(result.order);
@@ -66,7 +68,7 @@ export function OrderCalculationForm({ order, disabled, onSaved, onLockChange, o
       <fieldset disabled={locked || busy || disabled} className="grid gap-3 sm:grid-cols-2">
         {fields.map(([name, label]) => (
           <label key={name} className="text-sm">{label}
-            <input type="number" min="0" max="1000000" step="any" required value={values[name]}
+            <input type="number" min="0" max="1000000" step="any" required={name === "vehicleCost"} value={values[name]}
               onChange={(event) => { setValues((current) => ({ ...current, [name]: event.target.value })); onDirtyChange(true); }}
               className="mt-1 block w-full rounded-lg border border-line bg-night p-2 text-ivory disabled:opacity-70" />
           </label>

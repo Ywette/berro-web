@@ -7,11 +7,13 @@ export type PlanDocumentApiError = {
 };
 
 export async function parsePlanDocument(
-  file: File,
+  file: File | null,
   locale: Locale = "lv",
+  description?: string,
 ): Promise<PlanDocumentResult> {
   const body = new FormData();
-  body.set("file", file);
+  if (file) body.set("file", file);
+  if (description?.trim()) body.set("description", description.trim());
   body.set("locale", locale);
 
   const response = await fetch("/api/plan-document", {

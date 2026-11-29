@@ -34,6 +34,7 @@ type OfferRequestDialogProps = {
   phase: "contact" | "sent";
   onClose: () => void;
   onContactSubmit: (contact: OfferContactSubmit) => void | Promise<void>;
+  initialContact?: Partial<OfferContactSubmit>;
   submittingLabel?: string;
 };
 
@@ -50,6 +51,7 @@ export function OfferRequestDialog({
   phase,
   onClose,
   onContactSubmit,
+  initialContact,
   submittingLabel,
 }: OfferRequestDialogProps) {
   const dictionary = useDictionary();
@@ -80,16 +82,16 @@ export function OfferRequestDialog({
     setSubmitError("");
     setSubmitting(false);
     if (phase === "contact") {
-      setName("");
-      setCompany("");
-      setEmail("");
-      setPhone("");
-      setHeardAbout("");
-      setHeardAboutDetail("");
-      setWaterRequested(false);
-      setRequestNotes("");
+      setName(sanitizeContactName(initialContact?.name ?? ""));
+      setCompany(initialContact?.company ?? "");
+      setEmail(initialContact?.email ?? "");
+      setPhone(sanitizeContactPhone(initialContact?.phone ?? ""));
+      setHeardAbout(initialContact?.heardAbout ?? "");
+      setHeardAboutDetail(initialContact?.heardAboutDetail ?? "");
+      setWaterRequested(initialContact?.waterRequested ?? false);
+      setRequestNotes(initialContact?.requestNotes ?? "");
     }
-  }, [open, phase]);
+  }, [open, phase, initialContact]);
 
   function clearContactError(...keys: ContactFieldError[]) {
     setContactInvalid((current) => {
@@ -259,6 +261,32 @@ export function OfferRequestDialog({
             </div>
 
             <label className="grid gap-1.5 text-[11px] font-medium tracking-wide text-ivory/80">
+              {dictionary.hero.requestNotes}
+              <textarea
+                value={requestNotes}
+                onChange={(event) => setRequestNotes(event.currentTarget.value)}
+                rows={3}
+                maxLength={ORDER_REQUEST_NOTES_MAX_LENGTH}
+                className="w-full resize-y rounded-xl border border-transparent bg-white/95 px-3.5 py-2.5 text-sm text-neutral-900 outline-none focus:ring-2 focus:ring-burgundy/30"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ivory">
+              <input
+                type="checkbox"
+                checked={waterRequested}
+                onChange={(event) => setWaterRequested(event.currentTarget.checked)}
+                className="size-4 shrink-0 accent-burgundy"
+              />
+              {dictionary.hero.requestWater}
+            </label>
+            {waterRequested && (
+              <p role="status" className="text-sm font-medium text-ivory">
+                {dictionary.hero.waterPriceLabel}: {formatWaterPrice(passengerCount, dictionary.locale)}
+              </p>
+            )}
+
+            <label className="grid gap-1.5 text-[11px] font-medium tracking-wide text-ivory/80">
               {dictionary.hero.heardAboutLabel}
               <select
                 name="heardAbout"
@@ -290,32 +318,6 @@ export function OfferRequestDialog({
                 className={inputClass(contactInvalid.has("heardAboutOther"))}
               />
             )}
-
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ivory">
-              <input
-                type="checkbox"
-                checked={waterRequested}
-                onChange={(event) => setWaterRequested(event.currentTarget.checked)}
-                className="size-4 shrink-0 accent-burgundy"
-              />
-              {dictionary.hero.requestWater}
-            </label>
-            {waterRequested && (
-              <p role="status" className="text-sm font-medium text-ivory">
-                {dictionary.hero.waterPriceLabel}: {formatWaterPrice(passengerCount, dictionary.locale)}
-              </p>
-            )}
-
-            <label className="grid gap-1.5 text-[11px] font-medium tracking-wide text-ivory/80">
-              {dictionary.hero.requestNotes}
-              <textarea
-                value={requestNotes}
-                onChange={(event) => setRequestNotes(event.currentTarget.value)}
-                rows={3}
-                maxLength={ORDER_REQUEST_NOTES_MAX_LENGTH}
-                className="w-full resize-y rounded-xl border border-transparent bg-white/95 px-3.5 py-2.5 text-sm text-neutral-900 outline-none focus:ring-2 focus:ring-burgundy/30"
-              />
-            </label>
 
             {contactInvalid.size > 0 ? (
               <p role="alert" className="text-xs text-red-300">

@@ -32,7 +32,7 @@ export type StaffOrder = {
   updatedAt?: string;
   price?: number | null;
   calculation?: OrderCalculation | null;
-  routeEstimate?: { distanceKm: number; durationMinutes: number | null; mapsUrl: string; tightTurnarounds?: TightTurnaround[] } | null;
+  routeEstimate?: { distanceKm: number; durationMinutes: number | null; legMinutes?: number[]; mapsUrl: string; tightTurnarounds?: TightTurnaround[] } | null;
   origin: string;
   destination: string;
   returnTo: string | null;
@@ -48,6 +48,7 @@ export type StaffOrder = {
   travelType: string | null;
   travelTypeDetail: string | null;
   planDocument: string | null;
+  planDescription?: string | null;
   planDocumentPath: string | null;
   status: OrderStatus;
   completedStatuses?: OrderStatus[];

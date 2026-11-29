@@ -30,6 +30,7 @@ export type QuoteOrderInput = {
   returnAt?: string;
   passengers?: string;
   planDocument?: string;
+  planDescription?: string;
   planDocumentPath?: string;
   /** Selected catalog excursion (quote from excursion view). */
   excursionSlug?: string;
@@ -140,6 +141,7 @@ export function orderFromQuoteInput(input: QuoteOrderInput): StaffOrder {
     travelType: input.travelType?.trim() || null,
     travelTypeDetail: input.travelTypeDetail?.trim() || null,
     planDocument: input.planDocument?.trim() || null,
+    planDescription: input.planDescription?.trim() || null,
     planDocumentPath: input.planDocumentPath?.trim() || null,
     status: "new",
     completedStatuses: ["new"],

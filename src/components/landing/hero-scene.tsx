@@ -30,7 +30,7 @@ export function SloganHero({ children }: { children: ReactNode }) {
   return (
     <section
       id="book"
-      className="relative flex h-[calc(100svh-var(--site-header-height))] scroll-mt-[var(--site-header-height)] overflow-x-hidden overflow-y-auto lg:overflow-hidden"
+      className="relative flex min-h-[calc(100svh-var(--site-header-height))] scroll-mt-[var(--site-header-height)] overflow-x-clip"
     >
       <div className="absolute inset-0" aria-hidden="true">
         {SLIDES.map((slide, slideIndex) => (

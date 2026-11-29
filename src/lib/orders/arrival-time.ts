@@ -34,7 +34,7 @@ export function tripSchedule(
   let legIndex = 0;
   let previousDeparture = localDateTime(departure);
   let conflict = false;
-  const scheduledStops = stops.map((stop) => {
+  const scheduledStops = stops.map<QuoteStop & { earliestArrivalAt?: string; earliestDepartureAt?: string }>((stop) => {
     if (stop.withoutLocation) {
       previousDeparture = addMinutes(previousDeparture, stop.waitMinutes);
       return { ...stop, arrivalAt: undefined, departureAt: undefined };
@@ -43,14 +43,13 @@ export function tripSchedule(
     const arrivalAt = stop.arrivalAt && (!drivingArrival || stop.arrivalAt > drivingArrival)
       ? stop.arrivalAt : drivingArrival;
     const earliestDeparture = addMinutes(arrivalAt, stop.waitMinutes);
-    if ((stop.arrivalAt && drivingArrival && stop.arrivalAt < drivingArrival) ||
-        (stop.departureAt && earliestDeparture && stop.departureAt < earliestDeparture)) conflict = true;
+    if (stop.departureAt && earliestDeparture && stop.departureAt < earliestDeparture) conflict = true;
     const departureAt = stop.departureAt ?? earliestDeparture;
     const waitMinutes = arrivalAt && departureAt && departureAt >= arrivalAt
       ? (Date.parse(`${departureAt}:00Z`) - Date.parse(`${arrivalAt}:00Z`)) / 60_000
       : stop.waitMinutes;
     previousDeparture = departureAt;
-    return { ...stop, arrivalAt, departureAt, waitMinutes };
+    return { ...stop, arrivalAt, departureAt, waitMinutes, earliestArrivalAt: drivingArrival, earliestDepartureAt: earliestDeparture };
   });
   const finalLeg = legs?.[locationCount];
   const minimumArrivalAt = addMinutes(previousDeparture, finalLeg === undefined ? undefined : finalLeg + otherWaitingMinutes);

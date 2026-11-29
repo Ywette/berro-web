@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { manageOrder, setOrderCancelled, updateOrderAssignments, updateOrderStatus } from "@/actions/manage-orders";
 import { OrderEditor } from "./order-editor";
+import { OrderRouteTimeline } from "./order-route-timeline";
 import { OrderCalculationForm } from "./order-calculation";
 import { orderAssignments, withOrderAssignments } from "@/lib/staff/assignments";
 import type { FleetVehicle } from "@/lib/content/fleet";
@@ -17,9 +18,6 @@ import type { OrderAssignments, OrderStatus, StaffOrder } from "@/types/dashboar
 import { formatTripDuration, tripDurationDays } from "@/lib/orders/trip-duration";
 import { formatBookingDate, formatRigaTimestamp } from "@/lib/content/format-date";
 import { formatWaterPrice } from "@/lib/content/format-price";
-import { formatDuration } from "@/lib/quote";
-import { formatRouteAddress } from "@/lib/orders/format-address";
-import { formatDateTimeDisplay } from "@/components/landing/datetime-field";
 import { turnaroundMapUrl } from "@/lib/places/turnarounds";
 import { cleanStoredMapsUrl } from "@/lib/places/maps-url";
 
@@ -212,12 +210,6 @@ export function OrderWorkspace({ id, initialOrder, vehicles, employees, orders, 
   const back = <Link href={backUrl} className="text-sm underline">← {staff.ordersTitle}</Link>;
   if (!order) return <section>{back}<p className="mt-4">{staff.orderMissing}</p></section>;
   const selectedAssignments = assignment ?? orderAssignments(order);
-  const itinerary = [
-    { name: order.origin, departureAt: order.departureAt },
-    ...(order.stops ?? []),
-    { name: order.destination, arrivalAt: order.returnTo ? null : order.returnAt },
-    { name: order.returnTo, arrivalAt: order.returnAt },
-  ];
   const displayOrder = withOrderAssignments(order, selectedAssignments);
   const estimate = order.routeEstimate;
   const mapsUrl = estimate && cleanStoredMapsUrl(estimate.mapsUrl);
@@ -267,27 +259,10 @@ export function OrderWorkspace({ id, initialOrder, vehicles, employees, orders, 
         </header>
         <section>
           <h3 className="text-sm text-mist">{staff.route}</h3>
-          <ol className="my-2 list-decimal space-y-1 pl-5">
-            {itinerary.map(({ name, ...timing }, index) => name && name !== "—" && (
-              <li key={index} title={name}>
-                {formatRouteAddress(name)}
-                <div className="text-sm text-mist">
-                  {"arrivalAt" in timing && timing.arrivalAt && (
-                    <p>{dictionary.hero.arrivalAt} · {formatDateTimeDisplay(timing.arrivalAt.slice(0, 16))}</p>
-                  )}
-                  {"waitMinutes" in timing && (timing.withoutLocation || (timing.arrivalAt && timing.departureAt)) && timing.waitMinutes > 0 && (
-                    <p>{dictionary.hero.stopDuration} · {formatDuration(timing.waitMinutes, dictionary.locale)}</p>
-                  )}
-                  {"departureAt" in timing && timing.departureAt && (
-                    <p>{dictionary.hero.departureAt} · {formatDateTimeDisplay(timing.departureAt.slice(0, 16))}</p>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
+          <OrderRouteTimeline order={order} dictionary={dictionary} />
           {estimate && mapsUrl && (
             <a href={mapsUrl} target="_blank" rel="noreferrer" className="text-sm underline">
-              Google Maps · {estimate.distanceKm} km{estimate.durationMinutes !== null && ` · ${formatDuration(estimate.durationMinutes, dictionary.locale)}`}
+              Google Maps · {estimate.distanceKm} km
             </a>
           )}
           {Boolean(estimate?.tightTurnarounds?.length) && (
@@ -413,6 +388,12 @@ export function OrderWorkspace({ id, initialOrder, vehicles, employees, orders, 
                 {order.planDocument}
               </a>
             ) : <p className="break-all">{order.planDocument}</p>}
+          </div>
+        )}
+        {order.planDescription && (
+          <div>
+            <p className="text-sm text-mist">{dictionary.hero.planDescription}</p>
+            <p className="whitespace-pre-wrap break-words">{order.planDescription}</p>
           </div>
         )}
         <div id="order-edit" hidden={!editing} className={editing ? undefined : "!hidden"}>

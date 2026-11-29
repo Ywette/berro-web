@@ -12,6 +12,7 @@ import { dictionaries } from "@/lib/i18n/dictionary";
 import { getManagedExcursionBySlug } from "@/lib/data/managed-excursions";
 import { pickLocalizedText } from "@/lib/i18n/localized-content";
 import { isPastTravelDate, rigaTravelMinimum } from "@/lib/orders/arrival-time";
+import { MAX_PLAN_DESCRIPTION_LENGTH } from "@/lib/plan-document/types";
 
 export type SubmitQuoteOrderState =
   | { ok: true; order: StaffOrder }
@@ -32,6 +33,10 @@ export async function submitQuoteOrderFromFormData(
   const requestedLocale = text(formData, "locale");
   const locale = requestedLocale ? parseLocale(requestedLocale) : await getLocale();
   const requestNotes = text(formData, "requestNotes")?.trim();
+  const planDescription = text(formData, "planDescription")?.replaceAll("\u0000", "").replace(/\r\n?/g, "\n").trim();
+  if (planDescription && planDescription.length > MAX_PLAN_DESCRIPTION_LENGTH) {
+    return { ok: false, error: dictionaries[locale].hero.planDescriptionTooLong };
+  }
   if (requestNotes && requestNotes.length > ORDER_REQUEST_NOTES_MAX_LENGTH) {
     return { ok: false, error: dictionaries[locale].hero.requestNotesTooLong };
   }
@@ -61,6 +66,7 @@ export async function submitQuoteOrderFromFormData(
     returnAt: text(formData, "returnAt"),
     passengers: text(formData, "passengers"),
     planDocument: text(formData, "planDocument"),
+    planDescription,
     excursionSlug: text(formData, "excursionSlug"),
     excursionTitle: text(formData, "excursionTitle"),
     stops: text(formData, "stops"),

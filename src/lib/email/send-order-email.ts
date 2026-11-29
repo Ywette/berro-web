@@ -91,6 +91,7 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
     order.waterRequested ? `${dictionaries.lv.hero.waterPriceLabel}: ${formatWaterPrice(order.passengerCount, "lv")}` : null,
     order.requestNotes ? `${dictionaries.lv.hero.requestNotes}: ${order.requestNotes}` : null,
     order.planDocument ? `Brauciena plāns: ${order.planDocument}` : null,
+    order.planDescription ? `${dictionaries.lv.hero.planDescription}\n${order.planDescription}` : null,
   ].filter((line) => line !== null);
 
   const routePoints = orderEmailSchedule(order);

@@ -1,5 +1,6 @@
 import { computeRoute } from "@/lib/places/server";
 import { decodeStops } from "@/lib/orders/stops";
+import { sameRouteLocation } from "@/lib/orders/format-address";
 import { earliestArrival, tripSchedule } from "@/lib/orders/arrival-time";
 import { tripDurationDays } from "@/lib/orders/trip-duration";
 import { dictionaries, parseLocale } from "@/lib/i18n/dictionary";
@@ -138,6 +139,7 @@ export function staffOrderToRow(order: StaffOrder, input: QuoteOrderInput) {
     stops: order.stops ?? [],
     waiting_minutes: order.waitingMinutes,
     plan_document: order.planDocument,
+    ...(order.planDescription ? { plan_description: order.planDescription } : {}),
     plan_document_path: order.planDocumentPath,
     assigned_driver_id: order.assignedDriverId,
     assigned_driver_name: order.assignedDriverName,
@@ -171,9 +173,10 @@ export async function insertOrder(
   const routeStops = stops.filter((stop) => !stop.withoutLocation);
   const locale = parseLocale(input.locale);
   const hasEndpoints = input.pickup?.trim() && input.dropoff?.trim();
-  const hasJourney = input.pickup !== input.dropoff || routeStops.length > 0;
-  let legMinutes: number[] | undefined;
-  if (hasEndpoints && hasJourney) {
+  const noDriving = Boolean(hasEndpoints && !routeStops.length &&
+    sameRouteLocation(input.pickup ?? "", input.dropoff ?? "", input.pickupPlace, input.dropoffPlace));
+  let legMinutes: number[] | undefined = noDriving ? [0] : undefined;
+  if (hasEndpoints && !noDriving) {
     try {
       const route = await computeRoute(
         { label: input.pickup, place: input.pickupPlace },
@@ -184,6 +187,7 @@ export async function insertOrder(
       if (route && !route.estimated && route.distanceKm !== null) {
         order.routeEstimate = {
           distanceKm: route.distanceKm, durationMinutes: route.durationMinutes, mapsUrl: route.mapsUrl,
+          legMinutes: route.legMinutes,
           tightTurnarounds: route.tightTurnarounds,
         };
         legMinutes = route.legMinutes;

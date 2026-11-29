@@ -1,4 +1,8 @@
 import type { QuoteTripKind } from "@/lib/quote-trips";
+import type { QuoteTravelType } from "@/lib/quote-travel-types";
+import type { QuoteHeardAboutSource } from "@/lib/quote-heard-about";
+
+export const MAX_PLAN_DESCRIPTION_LENGTH = 12_000;
 
 export type PlanTripKind = QuoteTripKind;
 
@@ -13,8 +17,15 @@ export type ExtractedPlanStop = {
 export type ExtractedPlanFields = {
   trip?: PlanTripKind;
   name?: string;
+  company?: string;
   email?: string;
   phone?: string;
+  travelType?: QuoteTravelType;
+  travelTypeDetail?: string;
+  heardAbout?: QuoteHeardAboutSource;
+  heardAboutDetail?: string;
+  waterRequested?: boolean;
+  requestNotes?: string;
   pickup?: string;
   dropoff?: string;
   departure?: string;
