@@ -54,7 +54,7 @@ export type StaffOrder = {
   returnOn: string | null;
   returnAt?: string | null;
   tripDurationDays?: number | null;
-  stops: Array<{ name: string; waitMinutes: number }> | null;
+  stops: Array<{ name: string; waitMinutes: number; arrivalAt?: string; departureAt?: string }> | null;
   waitingMinutes: number | null;
   assignedDriverId: string | null;
   assignedDriverName: string | null;

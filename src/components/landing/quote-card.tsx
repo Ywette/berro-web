@@ -13,8 +13,8 @@ import {
   toDatetimeLocalInput,
 } from "@/lib/orders/route-points";
 import {
+  createStop,
   encodeStops,
-  mergeStops,
   totalWaitingMinutes,
   type QuoteStop,
 } from "@/lib/orders/stops";
@@ -225,12 +225,14 @@ export function QuoteCard({
       setDepartureAt(toDatetimeLocalInput(departure.date, departure.time));
       filled.add("departure");
     }
-    if (returning.date) {
+    setReturnAt("");
+    if (returning.date && returning.time) {
       setReturnAt(toDatetimeLocalInput(returning.date, returning.time));
       filled.add("return");
     }
     if (fields.stops?.length) {
-      setStops((current) => mergeStops(current, fields.stops ?? []));
+      setStops(fields.stops.map((stop) => ({ ...createStop(stop.name, stop.waitMinutes ?? 0),
+        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt })));
       setStopsFromPlan(true);
     }
     if (typeof fields.otherWaitingMinutes === "number" && fields.otherWaitingMinutes > 0) {

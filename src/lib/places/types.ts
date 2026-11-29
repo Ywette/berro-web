@@ -8,6 +8,7 @@ export type PlaceSuggestion = {
 export type TripRoute = {
   distanceKm: number | null;
   durationMinutes: number | null;
+  legMinutes?: number[];
   estimated: boolean;
   mapsUrl: string;
   embedUrl: string | null;

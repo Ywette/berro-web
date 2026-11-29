@@ -170,8 +170,10 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
           : undefined,
       pickup: mapped.pickup,
       dropoff: mapped.dropoff,
+      pickupPlace: mapped.pickupPlace,
+      dropoffPlace: mapped.dropoffPlace,
       departure: mapped.departure,
-      returnAt: mapped.returnAt,
+      returnAt: stopsFromPlan && !mapped.returnAt.includes("T") ? undefined : mapped.returnAt,
       passengers,
       stops: encodeStops(mapped.stops),
       otherWaitingMinutes: otherWaitingMinutes > 0 ? String(otherWaitingMinutes) : "",
@@ -367,12 +369,17 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
         placeId: "",
         date: departure.date,
         time: "",
-        waitMinutes: stop.waitMinutes ?? 15,
+        waitMinutes: stop.waitMinutes ?? 0,
+        arrivalAt: stop.arrivalAt,
+        departureAt: stop.departureAt,
       }));
       nextPoints.splice(1, 0, ...middle);
       setStopsFromPlan(true);
     }
 
+    const last = nextPoints[nextPoints.length - 1];
+    last.date = returning.time ? returning.date : "";
+    last.waitMinutes = 0;
     setPoints(nextPoints);
 
     if (typeof fields.otherWaitingMinutes === "number" && fields.otherWaitingMinutes > 0) {
@@ -414,6 +421,7 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
           fromPlace: from.placeId,
           to: to.place,
           toPlace: to.placeId,
+          stops: routePointsToQuote(sourcePoints).stops.map((stop) => ({ label: stop.name, place: stop.placeId })),
           locale: dictionary.locale,
         }),
       });
@@ -708,14 +716,21 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
                     }
                   >
                     <DateTimeInput
-                      value={toDatetimeLocalInput(point.date, point.time)}
+                      value={index > 0 && index < points.length - 1
+                        ? point.departureAt || ""
+                        : index === points.length - 1 && stopsFromPlan && !point.time
+                          ? ""
+                          : toDatetimeLocalInput(point.date, point.time)}
                       invalid={
                         (index === 0 && invalid.has("departure")) ||
                         (index === points.length - 1 && invalid.has("return"))
                       }
                       onChange={(value) => {
                         const next = fromDatetimeLocalInput(value);
-                        updatePoint(point.id, { date: next.date, time: next.time });
+                        updatePoint(point.id, {
+                          date: next.date, time: next.time,
+                          ...(index > 0 && index < points.length - 1 ? { departureAt: value } : {}),
+                        });
                         if (index === 0) clearInvalid("departure");
                         if (index === points.length - 1) clearInvalid("return");
                       }}
@@ -859,10 +874,12 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
                 ...stops.map((stop) => ({
                   id: stop.id,
                   place: stop.name,
-                  placeId: "",
+                  placeId: stop.placeId ?? "",
                   date: first.date,
                   time: "",
                   waitMinutes: stop.waitMinutes,
+                  arrivalAt: stop.arrivalAt,
+                  departureAt: stop.departureAt,
                 })),
                 { ...last, waitMinutes: last.waitMinutes },
               ];

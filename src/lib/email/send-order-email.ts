@@ -1,10 +1,10 @@
 import { Resend } from "resend";
-import { formatDate } from "@/lib/content/format-date";
 import { formatWaterPrice } from "@/lib/content/format-price";
-import { escapeHtml, orderEmailRoutePoints, orderEmailRouteTimeline } from "@/lib/email/order-route";
+import { escapeHtml, orderEmailSchedule, orderEmailRouteTimeline } from "@/lib/email/order-route";
 import { dictionaries } from "@/lib/i18n/dictionary";
 import { formatDuration } from "@/lib/quote";
 import type { QuoteOrderInput } from "@/lib/orders/session-orders";
+import { mapsDirectionsUrl } from "@/lib/places/server";
 import { formatTravelTypeLabel } from "@/lib/quote-travel-types";
 import type { StaffOrder } from "@/types/dashboard";
 
@@ -49,9 +49,6 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
 
   const estimate = order.routeEstimate;
   const duration = estimate && formatDuration(estimate.durationMinutes, "lv");
-  const mapsLabel = estimate
-    ? `Google Maps · ${estimate.distanceKm} km${duration ? ` · ${duration}` : ""}`
-    : null;
   let mapsUrl: string | null = null;
   if (estimate) {
     try {
@@ -63,6 +60,16 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
       // The route summary remains readable if its link is unavailable.
     }
   }
+  const destination = order.returnTo || order.destination;
+  const stops = (order.stops ?? []).map((stop) => ({ label: stop.name }));
+  if (order.returnTo && order.destination !== "—") stops.push({ label: order.destination });
+  if (!mapsUrl && order.origin && order.origin !== "—" && destination && destination !== "—" &&
+      (order.origin !== destination || stops.length)) {
+    mapsUrl = mapsDirectionsUrl({ label: order.origin }, { label: destination }, stops);
+  }
+  const mapsLabel = estimate
+    ? `Google Maps · ${estimate.distanceKm} km${duration ? ` · ${duration}` : ""}`
+    : mapsUrl ? "Atvērt maršrutu Google Maps" : null;
 
   const introduction = [
     `Jauns piedāvājuma pieprasījums ${order.reference}`,
@@ -74,9 +81,9 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
   ].filter((line) => line !== null);
 
   const details = [
-    mapsLabel || "Jāpārbauda maršruta aprēķins",
-    `Izbraukšanas datums: ${formatDate(order.departureOn || input?.departure)}`,
-    `Atgriešanās datums: ${formatDate(order.returnOn || input?.returnAt)}`,
+    mapsLabel,
+    estimate && !(order.stops ?? []).some((stop) => stop.departureAt && !stop.arrivalAt)
+      ? null : "Jāpārbauda maršruta aprēķins",
     `Pasažieri: ${order.passengerCount || "—"}`,
     "",
     `Vārds: ${order.requestorName || "—"}`,
@@ -88,13 +95,13 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
     order.planDocument ? `Brauciena plāns: ${order.planDocument}` : null,
   ].filter((line) => line !== null);
 
-  const routePoints = orderEmailRoutePoints(order);
+  const routePoints = orderEmailSchedule(order);
   const routeHtml = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;background:#f7f5f3;margin:12px 0">
   <tr><td style="padding:20px 16px">
     <p style="margin:0 0 12px;color:#777;font-size:13px;font-weight:bold">Maršruts</p>
     ${routePoints.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">${orderEmailRouteTimeline(routePoints)}</table>` : "—"}
   </td></tr></table>`;
-  const routeText = `Maršruts: ${routePoints.join(" → ") || "—"}`;
+  const routeText = `Maršruts\n${routePoints.join("\n\n") || "—"}`;
   const detailsHtml = details.map((line) => {
     if (mapsLabel && mapsUrl && line === mapsLabel) {
       return `<a href="${escapeHtml(mapsUrl)}">${escapeHtml(mapsLabel)}</a>`;

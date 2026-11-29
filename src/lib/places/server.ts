@@ -25,8 +25,12 @@ type GoogleAutocomplete = {
 };
 
 type GoogleRoutes = {
-  routes?: { distanceMeters?: number; duration?: string }[];
+  routes?: { distanceMeters?: number; duration?: string; legs?: { duration?: string }[] }[];
 };
+
+function routeDurationSeconds(value: string | undefined) {
+  return value && /^\d+(?:\.\d+)?s$/.test(value) ? Number(value.slice(0, -1)) : NaN;
+}
 
 export async function searchPlaces(query: string, locale: Locale): Promise<PlaceSuggestion[]> {
   const key = googleKey();
@@ -86,7 +90,7 @@ function mapsQuery({ place, label }: Endpoint) {
   return { text, placeId: parsed?.source === "google" ? parsed.value : null };
 }
 
-function mapsLinks(from: Endpoint, to: Endpoint, stops: Endpoint[]) {
+export function mapsDirectionsUrl(from: Endpoint, to: Endpoint, stops: Endpoint[]) {
   const origin = mapsQuery(from);
   const destination = mapsQuery(to);
 
@@ -106,6 +110,13 @@ function mapsLinks(from: Endpoint, to: Endpoint, stops: Endpoint[]) {
       link.set("waypoint_place_ids", via.map((point) => point.placeId).join("|"));
     }
   }
+  return `https://www.google.com/maps/dir/?${link.toString()}`;
+}
+
+function mapsLinks(from: Endpoint, to: Endpoint, stops: Endpoint[]) {
+  const origin = mapsQuery(from);
+  const destination = mapsQuery(to);
+  const via = stops.map(mapsQuery);
   const key = embedKey();
   const embed = key
     ? new URLSearchParams({
@@ -118,7 +129,7 @@ function mapsLinks(from: Endpoint, to: Endpoint, stops: Endpoint[]) {
 
   if (embed && via.length) embed.set("waypoints", via.map((p) => p.placeId ? `place_id:${p.placeId}` : p.text).join("|"));
   return {
-    mapsUrl: `https://www.google.com/maps/dir/?${link.toString()}`,
+    mapsUrl: mapsDirectionsUrl(from, to, stops),
     embedUrl: embed ? `https://www.google.com/maps/embed/v1/directions?${embed.toString()}` : null,
   };
 }
@@ -132,38 +143,84 @@ function straightLineKm(a: { lat: number; lng: number }, b: { lat: number; lng: 
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+async function googleRoute(key: string, origin: Waypoint, destination: Waypoint, intermediates: Waypoint[], locale: Locale) {
+  const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+    method: "POST",
+    signal: AbortSignal.timeout(4500),
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.legs.duration",
+    },
+    body: JSON.stringify({ origin, destination, intermediates, travelMode: "DRIVE", languageCode: locale }),
+  }).catch(() => null);
+  if (response?.ok) {
+    const data = await response.json().catch(() => null) as GoogleRoutes | null;
+    const route = data?.routes?.[0];
+    if (route && typeof route.distanceMeters === "number") {
+      const legs = route.legs?.map((leg) => routeDurationSeconds(leg.duration));
+      const legSeconds = legs?.length === intermediates.length + 1 && legs.every(Number.isFinite) ? legs : undefined;
+      const seconds = legSeconds
+        ? legSeconds.reduce((total, leg) => total + leg, 0)
+        : routeDurationSeconds(route.duration);
+      return {
+        distanceKm: Math.round(route.distanceMeters / 1000),
+        durationMinutes: Number.isFinite(seconds) ? Math.ceil(seconds / 60) : null,
+        legMinutes: legSeconds?.map((leg) => Math.ceil(leg / 60)) ??
+          (intermediates.length === 0 && Number.isFinite(seconds) ? [Math.ceil(seconds / 60)] : undefined),
+        estimated: false,
+      };
+    }
+  }
+  return null;
+}
+
+function normalizeAddress(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+async function resolveAddress(endpoint: Endpoint, locale: Locale): Promise<Endpoint> {
+  const label = endpoint.label?.trim();
+  if (!label || parsePlace(endpoint.place)) return endpoint;
+
+  const address = normalizeAddress(label);
+  const suggestions = await searchPlaces(label, locale).catch(() => []);
+  const matches = suggestions.filter((suggestion) => {
+    const name = normalizeAddress(suggestion.label);
+    const fullAddress = normalizeAddress(`${suggestion.label} ${suggestion.secondary}`);
+    return address === name || fullAddress === address || fullAddress.startsWith(`${address} `);
+  });
+  return matches.length === 1 ? { ...endpoint, place: matches[0].id } : endpoint;
+}
+
 export async function computeRoute(from: Endpoint, to: Endpoint, locale: Locale, stops: Endpoint[] = []): Promise<TripRoute | null> {
   const origin = waypoint(from);
   const destination = waypoint(to);
-  if (!origin || !destination) return null;
+  const intermediates = stops.map(waypoint).filter((point) => point !== null);
+  if (!origin || !destination || stops.length > 25 || intermediates.length !== stops.length) return null;
 
   const links = mapsLinks(from, to, stops);
-  const intermediates = stops.map(waypoint);
-  if (intermediates.length > 25 || intermediates.some((point) => !point)) return null;
   const key = googleKey();
-
   if (key) {
-    const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-      method: "POST",
-      signal: AbortSignal.timeout(4500),
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "routes.distanceMeters,routes.duration",
-      },
-      body: JSON.stringify({ origin, destination, intermediates, travelMode: "DRIVE", languageCode: locale }),
-    }).catch(() => null);
-    if (response?.ok) {
-      const route = ((await response.json()) as GoogleRoutes).routes?.[0];
-      if (route?.distanceMeters) {
-        const seconds = Number.parseInt(route.duration ?? "", 10);
-        return {
-          distanceKm: Math.round(route.distanceMeters / 1000),
-          durationMinutes: Number.isFinite(seconds) ? Math.round(seconds / 60) : null,
-          estimated: false,
-          ...links,
-        };
-      }
+    const route = await googleRoute(key, origin, destination, intermediates, locale);
+    if (route) return { ...route, ...links };
+
+    const points = [from, to, ...stops];
+    const lookups = new Map<string, Promise<Endpoint>>();
+    const [resolvedFrom, resolvedTo, ...resolvedStops] = await Promise.all(points.map((point) => {
+      if (parsePlace(point.place) || !point.label) return point;
+      const lookup = lookups.get(point.label) ?? resolveAddress(point, locale);
+      lookups.set(point.label, lookup);
+      return lookup;
+    }));
+    const resolvedIntermediates = resolvedStops.map((point, index) => waypoint(point) ?? intermediates[index]);
+    if (resolvedFrom.place !== from.place || resolvedTo.place !== to.place ||
+        resolvedStops.some((point, index) => point.place !== stops[index].place)) {
+      const resolvedRoute = await googleRoute(
+        key, waypoint(resolvedFrom) ?? origin, waypoint(resolvedTo) ?? destination, resolvedIntermediates, locale,
+      );
+      if (resolvedRoute) return { ...resolvedRoute, ...mapsLinks(resolvedFrom, resolvedTo, resolvedStops) };
     }
   }
 

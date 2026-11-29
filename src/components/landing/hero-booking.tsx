@@ -22,7 +22,8 @@ import {
 } from "@/components/landing/passenger-field";
 import { TravelTypeField } from "@/components/landing/travel-type-field";
 import { submitQuoteOrder } from "@/lib/orders/client";
-import { earliestArrival } from "@/lib/orders/arrival-time";
+import { earliestArrival, tripSchedule } from "@/lib/orders/arrival-time";
+import type { TripRoute } from "@/lib/places/types";
 import { parsePlanDocument } from "@/lib/plan-document/client";
 import type { ExtractedPlanFields } from "@/lib/plan-document/types";
 import {
@@ -30,7 +31,7 @@ import {
   type QuoteOrderInput,
   type QuoteTripMode,
 } from "@/lib/orders/session-orders";
-import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, MAX_STOP_WAIT_MINUTES } from "@/lib/orders/stops";
+import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, formatWaitingHours, MAX_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
 import {
   splitDateTime,
   toDatetimeLocalInput,
@@ -51,6 +52,8 @@ type HeroStop = {
   place: string;
   placeId?: string;
   duration: string;
+  arrivalAt?: string;
+  departureAt?: string;
 };
 
 type HeroTripDraft = {
@@ -66,6 +69,7 @@ type HeroTripDraft = {
   stops: HeroStop[];
   planDocumentName: string | null;
   planNote: string;
+  otherWaitingMinutes?: number;
 };
 
 const emptyPassengers = (): PassengerCounts => ({
@@ -135,7 +139,7 @@ const emptyDraft = (): HeroTripDraft => ({
 
 function newStop(place = "", waitMinutes?: number): HeroStop {
   const stop = createStop(place, waitMinutes);
-  return { id: stop.id, place, duration: waitMinutes == null ? "" : String(stop.waitMinutes) };
+  return { id: stop.id, place, duration: waitMinutes == null ? "" : formatWaitingHours(stop.waitMinutes) };
 }
 
 export type HeroBookingPrefill = {
@@ -214,9 +218,11 @@ export function HeroBooking({
   const excursionDurationDays =
     selectedExcursion?.durationDays ?? prefill?.durationDays ?? null;
   const excursionDate = selectedExcursion?.plannedDate ?? prefill?.plannedDate ?? null;
-  const quoteStops = draft.stops.filter((stop) => stop.place.trim()).map((stop) => ({
-    ...createStop(stop.place, stop.duration === "" ? undefined : Number(stop.duration), stop.id),
+  const quoteStops: QuoteStop[] = draft.stops.filter((stop) => stop.place.trim()).map((stop) => ({
+    ...createStop(stop.place, stop.duration === "" ? undefined : Number(stop.duration.replace(",", ".")) * 60, stop.id),
     placeId: stop.placeId,
+    arrivalAt: stop.arrivalAt,
+    departureAt: stop.departureAt,
   }));
   const routeStops = quoteStops.map((stop) => ({ label: stop.name, place: stop.placeId }));
   const from = draft.pickup.trim();
@@ -224,14 +230,20 @@ export function HeroBooking({
   const routeRequest = !isExcursionOrder && draft.tripMode && from && to && (from !== to || routeStops.length)
     ? JSON.stringify({ from, to, fromPlace: draft.pickupPlace, toPlace: draft.dropoffPlace, stops: routeStops, locale: dictionary.locale })
     : "";
-  const [routeDuration, setRouteDuration] = useState<{ request: string; minutes: number } | null>(null);
-  const drivingMinutes = routeRequest && routeDuration?.request === routeRequest ? routeDuration.minutes : null;
-  const minimumEnd = earliestArrival(draft.departureAt, drivingMinutes, quoteStops);
+  const [routeResult, setRouteResult] = useState<{ request: string; route: TripRoute } | null>(null);
+  const route = routeRequest && routeResult?.request === routeRequest ? routeResult.route : null;
+  const drivingMinutes = route?.durationMinutes ?? null;
+  const schedule = tripSchedule(draft.departureAt, quoteStops, route?.legMinutes, draft.otherWaitingMinutes);
+  const scheduledStops = new Map(schedule.stops.map((stop) => [stop.id, stop]));
+  const autoArrival = draft.planDocumentName && !schedule.conflict ? schedule.arrivalAt : undefined;
+  const arrivalAt = draft.arrivalAt || autoArrival || "";
+  const returnAt = draft.returnAt || autoArrival || "";
+  const minimumEnd = schedule.arrivalAt ?? earliestArrival(draft.departureAt, drivingMinutes, quoteStops, draft.otherWaitingMinutes);
   const minimumPlaceholder = drivingMinutes !== null && minimumEnd
     ? formatDateTimeDisplay(minimumEnd)
     : undefined;
   const earliestEndLabel = minimumPlaceholder ? `${dictionary.hero.earliestTripEnd} ${minimumPlaceholder}` : undefined;
-  const stopDurationPlaceholder = dictionary.hero.stopDuration.replace("{minutes}", String(DEFAULT_STOP_WAIT_MINUTES));
+  const stopDurationPlaceholder = formatWaitingHours(DEFAULT_STOP_WAIT_MINUTES);
   const suggestedEnd = minimumPlaceholder && minimumEnd
     ? { value: minimumEnd, confirmLabel: dictionary.hero.confirmSuggestedTime }
     : undefined;
@@ -249,8 +261,8 @@ export function HeroBooking({
         });
         if (!response.ok) return;
         const { route } = await response.json();
-        if (!controller.signal.aborted && Number.isFinite(route?.durationMinutes)) {
-          setRouteDuration({ request: routeRequest, minutes: route.durationMinutes });
+        if (!controller.signal.aborted && route) {
+          setRouteResult({ request: routeRequest, route });
         }
       } catch {
         // Keep the departure-time limit if the route estimate is unavailable.
@@ -285,7 +297,9 @@ export function HeroBooking({
   function applyExtracted(fields: ExtractedPlanFields) {
     const departure = splitDateTime(fields.departure || fields.pickupDate);
     const returning = splitDateTime(fields.returnAt);
-    const patch: Partial<HeroTripDraft> = {};
+    const patch: Partial<HeroTripDraft> = {
+      arrivalAt: "", returnAt: "", otherWaitingMinutes: fields.otherWaitingMinutes,
+    };
 
     if (fields.passengers) {
       const adults = Math.min(
@@ -297,14 +311,14 @@ export function HeroBooking({
     if (fields.pickup) patch.pickup = fields.pickup;
     if (fields.dropoff) patch.dropoff = fields.dropoff;
     if (departure.date) {
-      patch.departureAt = toDatetimeLocalInput(departure.date, departure.time);
+      patch.departureAt = departure.time ? toDatetimeLocalInput(departure.date, departure.time) : departure.date;
     }
 
     const pickup = fields.pickup?.trim() ?? "";
     const dropoff = fields.dropoff?.trim() ?? "";
     const samePlace =
       pickup.length > 0 && dropoff.length > 0 && placesMatch(pickup, dropoff);
-    const endAt = returning.date
+    const endAt = returning.date && returning.time
       ? toDatetimeLocalInput(returning.date, returning.time)
       : "";
 
@@ -326,17 +340,11 @@ export function HeroBooking({
       patch.arrivalAt = endAt;
     }
 
-    if (fields.stops?.length) {
-      const endpoints = new Set(
-        [pickup, dropoff].filter(Boolean).map((place) => normalizePlace(place)),
-      );
-      patch.stops = fields.stops
-        .filter((stop) => {
-          const name = stop.name.trim();
-          return name.length > 0 && !endpoints.has(normalizePlace(name));
-        })
-        .map((stop) => newStop(stop.name.trim(), stop.waitMinutes));
-    }
+    patch.stops = (fields.stops ?? []).map((stop) => ({
+      ...newStop(stop.name, stop.waitMinutes),
+      arrivalAt: stop.arrivalAt,
+      departureAt: stop.departureAt,
+    }));
     if (patch.tripMode === "roundTrip" && !(patch.stops && patch.stops.length > 0)) {
       patch.stops = [newStop()];
     }
@@ -458,6 +466,7 @@ export function HeroBooking({
           ? String(totalPassengers(draft.passengers))
           : undefined,
       stops: stops.length > 0 ? encodeStops(stops) : undefined,
+      otherWaitingMinutes: draft.otherWaitingMinutes?.toString(),
       planDocument: draft.planDocumentName || draft.planNote || undefined,
       excursionSlug: excursionSlug || undefined,
       excursionTitle: catalogTitle || undefined,
@@ -481,10 +490,11 @@ export function HeroBooking({
         errors.add("pickup");
         errors.add("dropoff");
       }
-      if (draft.tripMode === "oneWay" && (!draft.arrivalAt || (minimumEnd && draft.arrivalAt < minimumEnd))) {
+      const canCalculate = Boolean(draft.planDocumentName && routeRequest);
+      if (draft.tripMode === "oneWay" && ((!arrivalAt && !canCalculate) || (arrivalAt && minimumEnd && arrivalAt < minimumEnd))) {
         errors.add("arrivalAt");
       }
-      if (draft.tripMode === "roundTrip" && (!draft.returnAt || (minimumEnd && draft.returnAt < minimumEnd))) {
+      if (draft.tripMode === "roundTrip" && ((!returnAt && !canCalculate) || (returnAt && minimumEnd && returnAt < minimumEnd))) {
         errors.add("returnAt");
       }
     }
@@ -493,6 +503,7 @@ export function HeroBooking({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (schedule.conflict) return;
     const errors = collectErrors();
     if (errors.size > 0) {
       setInvalid(errors);
@@ -899,60 +910,97 @@ export function HeroBooking({
                         stopsExpanded ? "opacity-100" : "opacity-0"
                       }`}
                     >
-                      {draft.stops.map((stop, index) => (
-                        <div
-                          key={stop.id}
-                          className="grid grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_2.25rem] items-center gap-x-2"
-                        >
-                          <RouteMarker kind="stop" />
-                          <PlaceField
-                            name={`stop-${stop.id}`}
-                            label={`${dictionary.hero.stopPlaceholder} ${index + 1}`}
-                            placeholder={`${dictionary.hero.stopPlaceholder} ${index + 1}`}
-                            defaultText={stop.place}
-                            defaultPlaceId={stop.placeId}
-                            required={false}
-                            inputClassName={fieldClass()}
-                            onPlaceChange={(place, placeId) => {
-                              patchDraft({
-                                stops: draft.stops.map((item) =>
-                                  item.id === stop.id ? { ...item, place, placeId } : item,
-                                ),
-                              });
-                            }}
-                          />
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            aria-label={`${dictionary.hero.stopPlaceholder} ${index + 1} · ${stopDurationPlaceholder}`}
-                            placeholder={stopDurationPlaceholder}
-                            value={stop.duration}
-                            className={fieldClass()}
-                            onChange={(event) => {
-                              const duration = event.target.value;
-                              if (!/^\d{0,4}$/.test(duration) || Number(duration) > MAX_STOP_WAIT_MINUTES) return;
-                              patchDraft({
-                                stops: draft.stops.map((item) => item.id === stop.id ? { ...item, duration } : item),
-                              });
-                            }}
-                          />
-                          <button
-                            type="button"
-                            aria-label={dictionary.hero.removeStop}
-                            onClick={() => {
-                              patchDraft({
-                                stops: draft.stops.filter((item) => item.id !== stop.id),
-                              });
-                            }}
-                            className="grid h-10 w-9 place-items-center rounded-full border border-white/18 text-ivory/75 hover:bg-white/8"
+                      {draft.stops.map((stop, index) => {
+                        const scheduled = scheduledStops.get(stop.id);
+                        return (
+                          <div
+                            key={stop.id}
+                            className="grid grid-cols-[1.75rem_minmax(0,1fr)_6.5rem_2.25rem] items-center gap-x-2"
                           >
-                            −
-                          </button>
-                        </div>
-                      ))}
+                            <RouteMarker kind="stop" />
+                            <PlaceField
+                              name={`stop-${stop.id}`}
+                              label={`${dictionary.hero.stopPlaceholder} ${index + 1}`}
+                              placeholder={`${dictionary.hero.stopPlaceholder} ${index + 1}`}
+                              defaultText={stop.place}
+                              defaultPlaceId={stop.placeId}
+                              required={false}
+                              inputClassName={fieldClass()}
+                              onPlaceChange={(place, placeId) => {
+                                patchDraft({
+                                  stops: draft.stops.map((item) =>
+                                    item.id === stop.id ? { ...item, place, placeId } : item,
+                                  ),
+                                });
+                              }}
+                            />
+                            <div className="relative">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label={`${dictionary.hero.stopPlaceholder} ${index + 1} · ${dictionary.hero.stopDuration}`}
+                                placeholder={stopDurationPlaceholder}
+                                value={stop.duration}
+                                className={`${fieldClass()} pr-8 sm:pr-8`}
+                                onChange={(event) => {
+                                  const duration = event.target.value;
+                                  if (!/^(?:\d{1,2}(?:[.,]\d{0,2})?)?$/.test(duration) ||
+                                    Number(duration.replace(",", ".")) * 60 > MAX_STOP_WAIT_MINUTES) return;
+                                  patchDraft({
+                                    stops: draft.stops.map((item) => item.id === stop.id ? { ...item, duration } : item),
+                                  });
+                                }}
+                              />
+                              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-xs text-neutral-500">h</span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={dictionary.hero.removeStop}
+                              onClick={() => {
+                                patchDraft({
+                                  stops: draft.stops.filter((item) => item.id !== stop.id),
+                                });
+                              }}
+                              className="grid h-10 w-9 place-items-center rounded-full border border-white/18 text-ivory/75 hover:bg-white/8"
+                            >
+                              −
+                            </button>
+                            {draft.planDocumentName && stop.place.trim() && (
+                              <div className="col-start-2 col-span-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2">
+                                <div className="text-xs text-ivory/75">
+                                  {stop.arrivalAt ? (
+                                    <DateTimeField
+                                      label={dictionary.hero.arrivalAt}
+                                      value={stop.arrivalAt}
+                                      minuteStep={1}
+                                      min={scheduled?.arrivalAt}
+                                      onChange={(arrivalAt) => patchDraft({
+                                        stops: draft.stops.map((item) => item.id === stop.id ? { ...item, arrivalAt } : item),
+                                      })}
+                                    />
+                                  ) : (
+                                    <p>{dictionary.hero.arrivalAt} · {scheduled?.arrivalAt ? formatDateTimeDisplay(scheduled.arrivalAt) : "—"}</p>
+                                  )}
+                                  <p>{dictionary.hero.stopDuration} · {scheduled?.arrivalAt ? formatWaitingHours(scheduled.waitMinutes) : "—"}</p>
+                                </div>
+                                <DateTimeField
+                                  label={dictionary.hero.departureAt}
+                                  value={stop.departureAt || scheduled?.departureAt || ""}
+                                  minuteStep={1}
+                                  min={scheduled?.arrivalAt}
+                                  onChange={(departureAt) => patchDraft({
+                                    stops: draft.stops.map((item) => item.id === stop.id ? { ...item, departureAt } : item),
+                                  })}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : null}
                 </div>
+                {schedule.conflict && <p role="alert" className="pl-9 text-sm text-champagne">{dictionary.hero.stopTimeConflict}</p>}
               </div>
 
               <div
@@ -981,7 +1029,8 @@ export function HeroBooking({
                     <DateTimeField
                       squareCorners
                       label={dictionary.hero.arrivalAt}
-                      value={draft.arrivalAt}
+                      value={arrivalAt}
+                      minuteStep={1}
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
                       suggestion={suggestedEnd}
@@ -1003,7 +1052,8 @@ export function HeroBooking({
                     <DateTimeField
                       squareCorners
                       label={dictionary.hero.returnAt}
-                      value={draft.returnAt}
+                      value={returnAt}
+                      minuteStep={1}
                       min={minimumEnd}
                       placeholder={minimumPlaceholder}
                       suggestion={suggestedEnd}

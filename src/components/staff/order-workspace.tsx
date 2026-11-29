@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDictionary } from "@/components/i18n/locale-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,6 +22,35 @@ import { formatWaterPrice } from "@/lib/content/format-price";
 import { formatDuration } from "@/lib/quote";
 import { formatRouteAddress } from "@/lib/orders/format-address";
 import { toggleOrderStatus } from "@/lib/orders/statuses";
+import { formatDateTimeDisplay } from "@/components/landing/datetime-field";
+
+function AssignmentDropdown({ label, summary, disabled, children }: {
+  label: string;
+  summary: string;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm text-mist">{label}</dt>
+      <dd>
+        <details className="group mt-1 rounded-lg border border-staff-control bg-night text-sm">
+          <summary aria-label={`${label}: ${summary}`}
+            className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 break-words">{summary}</span>
+            <svg viewBox="0 0 16 16" className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </summary>
+          <fieldset aria-label={label} disabled={disabled}
+            className="grid max-h-52 min-w-0 gap-2 overflow-y-auto border-t border-staff-control p-3">
+            {children}
+          </fieldset>
+        </details>
+      </dd>
+    </div>
+  );
+}
 
 export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, orders, confirmDelete, backUrl }: {
   id: string;
@@ -209,6 +238,12 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   const back = <Link href={backUrl} className="text-sm underline">← {staff.ordersTitle}</Link>;
   if (!order) return <section>{back}<p className="mt-4">{loaded ? staff.orderMissing : dictionary.employees.loading}</p></section>;
   const selectedAssignments = assignment ?? orderAssignments(order);
+  const itinerary = [
+    { name: order.origin, departureAt: order.departureAt },
+    ...(order.stops ?? []),
+    { name: order.destination, arrivalAt: order.returnTo ? null : order.returnAt },
+    { name: order.returnTo, arrivalAt: order.returnAt },
+  ];
   const displayOrder = withOrderAssignments(order, selectedAssignments);
   const estimate = order.routeEstimate;
   const duration = order.tripDurationDays ?? tripDurationDays(order.departureOn, order.returnOn);
@@ -258,8 +293,22 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
         <section>
           <h3 className="text-sm text-mist">{staff.route}</h3>
           <ol className="my-2 list-decimal space-y-1 pl-5">
-            {[order.origin, ...(order.stops ?? []).map((stop) => stop.name), order.destination, order.returnTo]
-              .filter((place): place is string => Boolean(place)).map((place, index) => <li key={index} title={place}>{formatRouteAddress(place)}</li>)}
+            {itinerary.map(({ name, ...timing }, index) => name && name !== "—" && (
+              <li key={index} title={name}>
+                {formatRouteAddress(name)}
+                <div className="text-sm text-mist">
+                  {"arrivalAt" in timing && timing.arrivalAt && (
+                    <p>{dictionary.hero.arrivalAt} · {formatDateTimeDisplay(timing.arrivalAt.slice(0, 16))}</p>
+                  )}
+                  {"waitMinutes" in timing && timing.arrivalAt && timing.waitMinutes > 0 && (
+                    <p>{dictionary.hero.stopDuration} · {formatDuration(timing.waitMinutes, dictionary.locale)}</p>
+                  )}
+                  {"departureAt" in timing && timing.departureAt && (
+                    <p>{dictionary.hero.departureAt} · {formatDateTimeDisplay(timing.departureAt.slice(0, 16))}</p>
+                  )}
+                </div>
+              </li>
+            ))}
           </ol>
           {estimate && (
             <a href={estimate.mapsUrl} target="_blank" rel="noreferrer" className="text-sm underline">
@@ -278,76 +327,68 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
               ))}
               {index === 1 && (
                 <>
-                  <div>
-                    <dt className="text-sm text-mist">{staff.assignedDriver}</dt>
-                    <dd>
-                      <fieldset aria-label={staff.assignedDriver} disabled={!loaded || assignmentBusy || statusBusy}
-                        className="mt-1 grid max-h-52 gap-2 overflow-y-auto rounded-lg border border-staff-control bg-night p-3 text-sm">
-                        {driverOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
-                        {driverOptions.map((driver) => {
-                          const selected = selectedAssignments.drivers.find((item) => item.id === driver.id);
-                          return (
-                            <div key={driver.id} className="grid gap-1">
-                              <label className="flex items-center gap-2">
-                                <input type="checkbox" checked={Boolean(selected)} className="size-4 shrink-0 accent-burgundy"
-                                  onChange={(event) => {
-                                    const checked = event.target.checked;
-                                    setAssignment((current) => current && { ...current, drivers: checked
-                                      ? [...current.drivers, { ...driver, vehicleId: current.vehicleIds.length === 1 ? current.vehicleIds[0] : null }]
-                                      : current.drivers.filter((item) => item.id !== driver.id) });
-                                    setAssignmentError("");
-                                  }} />
-                                {driver.name ?? driver.id}
-                              </label>
-                              {selected && selectedAssignments.vehicleIds.length > 1 && (
-                                <select aria-label={`${driver.name ?? driver.id} · ${staff.orderTransport}`}
-                                  value={selected.vehicleId ?? ""} className="ml-6 rounded-md border border-staff-control bg-night px-2 py-1"
-                                  onChange={(event) => {
-                                    const vehicleId = event.target.value || null;
-                                    setAssignment((current) => current && { ...current, drivers: current.drivers.map((item) =>
-                                      item.id === driver.id ? { ...item, vehicleId } : item) });
-                                    setAssignmentError("");
-                                  }}>
-                                  <option value="">{staff.unassigned}</option>
-                                  {selectedAssignments.vehicleIds.map((vehicleId) => <option key={vehicleId} value={vehicleId}>{vehicleName(vehicleId)}</option>)}
-                                </select>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </fieldset>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-mist">{staff.assignedVehicle}</dt>
-                    <dd>
-                      <fieldset aria-label={staff.assignedVehicle} disabled={!loaded || assignmentBusy || statusBusy}
-                        className="mt-1 grid max-h-52 gap-2 overflow-y-auto rounded-lg border border-staff-control bg-night p-3 text-sm">
-                        {vehicleOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
-                        {vehicleOptions.map((vehicleId) => (
-                          <label key={vehicleId} className="flex items-center gap-2">
-                            <input type="checkbox" checked={selectedAssignments.vehicleIds.includes(vehicleId)}
-                              className="size-4 shrink-0 accent-burgundy"
+                  <AssignmentDropdown label={staff.assignedDriver}
+                    summary={selectedAssignments.drivers.map((driver) => driver.name ?? driver.id).join(", ") || staff.unassigned}
+                    disabled={!loaded || assignmentBusy || statusBusy}>
+                    {driverOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
+                    {driverOptions.map((driver) => {
+                      const selected = selectedAssignments.drivers.find((item) => item.id === driver.id);
+                      return (
+                        <div key={driver.id} className="grid gap-1">
+                          <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={Boolean(selected)} className="size-4 shrink-0 accent-burgundy"
                               onChange={(event) => {
                                 const checked = event.target.checked;
-                                setAssignment((current) => {
-                                  if (!current) return current;
-                                  const vehicleIds = checked ? [...current.vehicleIds, vehicleId] : current.vehicleIds.filter((item) => item !== vehicleId);
-                                  const drivers = current.drivers.map((driver) => ({
-                                    ...driver,
-                                    vehicleId: vehicleIds.length === 1 ? vehicleIds[0]
-                                      : driver.vehicleId && vehicleIds.includes(driver.vehicleId) ? driver.vehicleId : null,
-                                  }));
-                                  return { vehicleIds, drivers };
-                                });
+                                setAssignment((current) => current && { ...current, drivers: checked
+                                  ? [...current.drivers, { ...driver, vehicleId: current.vehicleIds.length === 1 ? current.vehicleIds[0] : null }]
+                                  : current.drivers.filter((item) => item.id !== driver.id) });
                                 setAssignmentError("");
                               }} />
-                            {vehicleName(vehicleId)}
+                            {driver.name ?? driver.id}
                           </label>
-                        ))}
-                      </fieldset>
-                    </dd>
-                  </div>
+                          {selected && selectedAssignments.vehicleIds.length > 1 && (
+                            <select aria-label={`${driver.name ?? driver.id} · ${staff.orderTransport}`}
+                              value={selected.vehicleId ?? ""} className="ml-6 rounded-md border border-staff-control bg-night px-2 py-1"
+                              onChange={(event) => {
+                                const vehicleId = event.target.value || null;
+                                setAssignment((current) => current && { ...current, drivers: current.drivers.map((item) =>
+                                  item.id === driver.id ? { ...item, vehicleId } : item) });
+                                setAssignmentError("");
+                              }}>
+                              <option value="">{staff.unassigned}</option>
+                              {selectedAssignments.vehicleIds.map((vehicleId) => <option key={vehicleId} value={vehicleId}>{vehicleName(vehicleId)}</option>)}
+                            </select>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </AssignmentDropdown>
+                  <AssignmentDropdown label={staff.assignedVehicle}
+                    summary={selectedAssignments.vehicleIds.map(vehicleName).join(", ") || staff.unassigned}
+                    disabled={!loaded || assignmentBusy || statusBusy}>
+                    {vehicleOptions.length === 0 && <span className="text-mist">{staff.unassigned}</span>}
+                    {vehicleOptions.map((vehicleId) => (
+                      <label key={vehicleId} className="flex items-center gap-2">
+                        <input type="checkbox" checked={selectedAssignments.vehicleIds.includes(vehicleId)}
+                          className="size-4 shrink-0 accent-burgundy"
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setAssignment((current) => {
+                              if (!current) return current;
+                              const vehicleIds = checked ? [...current.vehicleIds, vehicleId] : current.vehicleIds.filter((item) => item !== vehicleId);
+                              const drivers = current.drivers.map((driver) => ({
+                                ...driver,
+                                vehicleId: vehicleIds.length === 1 ? vehicleIds[0]
+                                  : driver.vehicleId && vehicleIds.includes(driver.vehicleId) ? driver.vehicleId : null,
+                              }));
+                              return { vehicleIds, drivers };
+                            });
+                            setAssignmentError("");
+                          }} />
+                        {vehicleName(vehicleId)}
+                      </label>
+                    ))}
+                  </AssignmentDropdown>
                 </>
               )}
             </dl>

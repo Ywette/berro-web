@@ -35,7 +35,7 @@ export type OrderRow = {
   return_on: string | null;
   return_at?: string | null;
   trip_duration_days?: number | null;
-  stops: Array<{ name: string; waitMinutes?: number; wait_minutes?: number }> | null;
+  stops: Array<{ name: string; waitMinutes?: number; wait_minutes?: number; arrivalAt?: string; departureAt?: string }> | null;
   waiting_minutes: number | null;
   assigned_driver_id: string | null;
   assigned_driver_name: string | null;
@@ -50,6 +50,8 @@ export function staffOrderFromRow(row: OrderRow): StaffOrder {
     ? row.stops.map((stop) => ({
         name: stop.name,
         waitMinutes: Number(stop.waitMinutes ?? stop.wait_minutes ?? 0) || 0,
+        arrivalAt: stop.arrivalAt,
+        departureAt: stop.departureAt,
       }))
     : null;
 

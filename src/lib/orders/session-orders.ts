@@ -190,7 +190,7 @@ export function orderFromQuoteInput(input: QuoteOrderInput): StaffOrder {
     returnOn: toDateOnly(input.returnAt),
     returnAt: input.returnAt ?? null,
     tripDurationDays: tripDurationDays(toDateOnly(input.departure), toDateOnly(input.returnAt)),
-    stops: stops.map((stop) => ({ name: stop.name, waitMinutes: stop.waitMinutes })),
+    stops: stops.map(({ name, waitMinutes, arrivalAt, departureAt }) => ({ name, waitMinutes, arrivalAt, departureAt })),
     waitingMinutes: waiting > 0 ? waiting : null,
     assignedDriverId: null,
     assignedDriverName: null,

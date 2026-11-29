@@ -1,6 +1,7 @@
 import { computeRoute } from "@/lib/places/server";
 import { decodeStops } from "@/lib/orders/stops";
-import { earliestArrival } from "@/lib/orders/arrival-time";
+import { earliestArrival, tripSchedule } from "@/lib/orders/arrival-time";
+import { tripDurationDays } from "@/lib/orders/trip-duration";
 import { dictionaries, parseLocale } from "@/lib/i18n/dictionary";
 import { sendNewOrderEmail } from "@/lib/email/send-order-email";
 import { sendOrderThankYouEmail } from "@/lib/email/send-order-thank-you";
@@ -134,7 +135,7 @@ export function staffOrderToRow(order: StaffOrder, input: QuoteOrderInput) {
     departure_on: order.departureOn,
     return_on: order.returnOn,
     departure_at: toTimestamptz(input.departure),
-    return_at: toTimestamptz(input.returnAt),
+    return_at: toTimestamptz(order.returnAt ?? undefined),
     stops: order.stops ?? [],
     waiting_minutes: order.waitingMinutes,
     plan_document: order.planDocument,
@@ -171,6 +172,7 @@ export async function insertOrder(
   const locale = parseLocale(input.locale);
   const hasEndpoints = input.pickup?.trim() && input.dropoff?.trim();
   const hasJourney = input.pickup !== input.dropoff || stops.length > 0;
+  let legMinutes: number[] | undefined;
   if (hasEndpoints && hasJourney) {
     try {
       const route = await computeRoute(
@@ -181,15 +183,34 @@ export async function insertOrder(
       );
       if (route && !route.estimated && route.distanceKm !== null) {
         order.routeEstimate = { distanceKm: route.distanceKm, durationMinutes: route.durationMinutes, mapsUrl: route.mapsUrl };
+        legMinutes = route.legMinutes;
       }
     } catch {
       console.warn("[orders] route lookup unavailable");
     }
   }
 
-  const minimumEnd = earliestArrival(input.departure, order.routeEstimate?.durationMinutes, stops);
+  const waitingInput = Number(input.otherWaitingMinutes ?? "");
+  const otherWaiting = Number.isFinite(waitingInput) ? Math.max(0, Math.round(waitingInput)) : 0;
+  const schedule = tripSchedule(input.departure, stops, legMinutes, otherWaiting);
+  const minimumEnd = schedule.arrivalAt ?? earliestArrival(
+    input.departure,
+    order.routeEstimate?.durationMinutes,
+    stops,
+    otherWaiting,
+  );
+  if (!input.excursionSlug && schedule.conflict) return { ok: false, error: dictionaries[locale].hero.stopTimeConflict };
   if (!input.excursionSlug && minimumEnd && input.returnAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.returnAt) && input.returnAt < minimumEnd) {
     return { ok: false, error: dictionaries[locale].hero.tripEndTooEarly };
+  }
+  order.stops = schedule.stops.map(({ name, waitMinutes, arrivalAt, departureAt }) => ({ name, waitMinutes, arrivalAt, departureAt }));
+  if (stops.some((stop) => stop.departureAt || stop.arrivalAt)) {
+    order.waitingMinutes = schedule.stops.reduce((sum, stop) => sum + stop.waitMinutes, otherWaiting) || null;
+  }
+  if (!input.excursionSlug && !input.returnAt && schedule.arrivalAt) {
+    order.returnAt = schedule.arrivalAt;
+    order.returnOn = schedule.arrivalAt.slice(0, 10);
+    order.tripDurationDays = tripDurationDays(order.departureOn, order.returnOn);
   }
 
   if (planFile && planFile.size > 0) {

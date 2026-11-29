@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n/locale";
+import { localDateTime } from "@/lib/orders/stops";
 import type { ExtractedPlanFields, PlanTripKind } from "@/lib/plan-document/types";
 import { quoteTripKinds } from "@/lib/quote-trips";
 
@@ -34,6 +35,7 @@ export async function extractPlanFieldsWithAi(
   if (!document) return { fields: null, summary: "", status: "empty" };
 
   const summaryLanguage = summaryLanguages[locale];
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Riga", dateStyle: "short" }).format(new Date());
 
   try {
     const response = await fetch(openaiUrl, {
@@ -57,11 +59,13 @@ export async function extractPlanFieldsWithAi(
               '- pickup = journey start place / "Izbraukšana no" / from / origin / first departure point',
               '- dropoff = journey finish place / "Galamērķis" / final destination of the listed itinerary',
               "- Read the itinerary from start to finish in document order.",
-              '- stops = every intermediate place between pickup and dropoff, in travel order from start to finish, as [{"name":"...","waitMinutes":number}]. Include named towns, hotels, airports, venues, and sightseeing pauses that are not the start or finish. Default waitMinutes to 15 when a stop is named without a pause. Do not list pickup or dropoff as stops. Keep travel order; if the same intermediate place appears twice, keep both only when they are separate visits, otherwise keep the longest wait.',
-              "- Trip shape: if pickup and dropoff are not exactly the same place (ignore case and extra spaces), treat the trip as one-way. Then dropoff is the finish point and returnAt is the arrival date-time at dropoff (not a return home).",
-              "- If pickup and dropoff are exactly the same place, treat the trip as round-trip: dropoff equals pickup and returnAt is the return/end date-time back at that place. Intermediate places visited in between still go into stops in order.",
+              '- stops = ordered intermediate visits as [{"name":"...","arrivalAt":null,"departureAt":null,"waitMinutes":null}]. Record arrival and onward departure at the stop separately. A guest pickup, boarding, or return departure at an intermediate venue is that stop’s departureAt. Only extract waitMinutes if explicitly stated. Keep separate repeated visits in order. Preserve full written addresses alongside place names.',
+              '- returnsToPickup = true if the document explicitly says passengers return to the original pickup, including "atpakaļ uz to pašu izbraukšanas vietu". Then copy the entire pickup value into dropoff, including its address. The first destination is an intermediate stop even if the vehicle leaves it between drop-off and collection.',
+              '- returnPickup = for a return to the original pickup, separately extract the intermediate venue where guests board to go back and its scheduled departureAt, using the same object shape as a stop. Also include that venue in stops in travel order. Use null for returnPickup if there is no separate return boarding venue.',
               '- departure = trip start date-time at pickup',
-              '- returnAt = arrival at dropoff for one-way, or return/end date-time for round-trip',
+              '- returnAt = explicitly stated final arrival at dropoff only. Leave null if unknown. Never copy the departure from the last stop into returnAt. The application calculates missing arrivals and waiting from Google driving times and stop schedules.',
+              '- Example: depart Radisson Blu Hotel in Riga at 17:40 on 18 December for Hotel Jūrmala Spa, collect guests there at 00:00 and bring them back to Radisson Blu. Output {"pickup":"Radisson Blu Hotel, Rīga","dropoff":"Radisson Blu Hotel, Rīga","departure":"YYYY-12-18T17:40","returnsToPickup":true,"stops":[{"name":"Hotel Jūrmala Spa","arrivalAt":null,"waitMinutes":null,"departureAt":"YYYY-12-19T00:00"}],"returnPickup":{"name":"Hotel Jūrmala Spa","departureAt":"YYYY-12-19T00:00"},"returnAt":null}, replacing YYYY with the booking year.',
+              `Local date in Riga is ${today}. For a booking date without a year use the next occurrence unless the document establishes a year. Advance the calendar day when an overnight itinerary crosses midnight, including 00:00 after an evening departure, unless an explicit date says otherwise.`,
               '- trip is one of "Bus Rental", "Minibus Rental", "Transfer", "Excursions", or null; prefer Excursions for tour/excursion plans, Transfer for airport/point-to-point rides, Minibus Rental for smaller vans/VIP, Bus Rental for coach hire without a fixed tour',
               "Dates in the JSON must be YYYY-MM-DD. If a clock time is written, use YYYY-MM-DDTHH:MM (24h). Convert European dates such as 18.11.2026 or 18/11/2026.",
               "passengers is an integer 1-80 or null.",
@@ -71,7 +75,7 @@ export async function extractPlanFieldsWithAi(
           },
           {
             role: "user",
-            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"email":null,"phone":null,"pickup":null,"dropoff":null,"departure":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
+            content: `Write the summary in ${summaryLanguage}. Extract this JSON shape:\n{"summary":"","trip":null,"name":null,"email":null,"phone":null,"pickup":null,"dropoff":null,"departure":null,"returnsToPickup":null,"returnPickup":null,"returnAt":null,"passengers":null,"stops":[],"otherWaitingMinutes":null}\n\nDocument:\n${document}`,
           },
         ],
       }),
@@ -140,9 +144,9 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
   const phone = cleanPhone(raw.phone);
   if (phone) fields.phone = phone;
 
-  const pickup = cleanText(raw.pickup, 80);
+  const pickup = cleanText(raw.pickup, 240);
   if (pickup) fields.pickup = pickup;
-  const dropoff = cleanText(raw.dropoff, 80);
+  const dropoff = raw.returnsToPickup === true && pickup ? pickup : cleanText(raw.dropoff, 240);
   if (dropoff) fields.dropoff = dropoff;
 
   const departure = normalizeWhen(raw.departure);
@@ -151,15 +155,32 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
     fields.pickupDate = departure.slice(0, 10);
   }
   const returnAt = normalizeWhen(raw.returnAt);
-  if (returnAt) fields.returnAt = returnAt;
 
   const passengers = Number(raw.passengers);
   if (Number.isInteger(passengers) && passengers >= 1 && passengers <= 80) {
     fields.passengers = passengers;
   }
 
-  const stops = sanitizeStops(raw.stops);
-  if (stops) fields.stops = stops;
+  const stops = sanitizeStops(raw.stops) ?? [];
+  const returnPickup = sanitizeStops([raw.returnPickup])?.[0];
+  if (returnPickup && raw.returnsToPickup === true && pickup &&
+      normalizePlace(returnPickup.name) !== normalizePlace(pickup)) {
+    const name = normalizePlace(returnPickup.name);
+    const existing = stops.findLast((stop) => {
+      const stopName = normalizePlace(stop.name);
+      return stopName === name || stopName.startsWith(`${name} `) || name.startsWith(`${stopName} `);
+    });
+    if (existing) {
+      existing.departureAt ??= returnPickup.departureAt;
+    } else {
+      stops.push(returnPickup);
+    }
+  }
+  if (stops.length) fields.stops = stops;
+  const lastStop = stops?.at(-1);
+  if (returnAt && (returnAt !== lastStop?.departureAt || lastStop.name === dropoff)) {
+    fields.returnAt = returnAt;
+  }
 
   const otherWaiting = Number(raw.otherWaitingMinutes);
   if (Number.isFinite(otherWaiting) && otherWaiting > 0 && otherWaiting <= 24 * 60) {
@@ -169,26 +190,24 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
   return Object.keys(fields).length > 0 ? fields : null;
 }
 
+function normalizePlace(value: string) {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 function sanitizeStops(value: unknown) {
   if (!Array.isArray(value)) return undefined;
   const stops: NonNullable<ExtractedPlanFields["stops"]> = [];
-  const seen = new Set<string>();
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
-    const name = cleanText(row.name, 80);
+    const name = cleanText(row.name, 240);
     if (!name) continue;
-    const key = name.toLowerCase();
-    const waitRaw = Number(row.waitMinutes);
-    const waitMinutes =
-      Number.isFinite(waitRaw) && waitRaw > 0 && waitRaw <= 24 * 60 ? Math.round(waitRaw) : 15;
-    if (seen.has(key)) {
-      const existing = stops.find((stop) => stop.name.toLowerCase() === key);
-      if (existing) existing.waitMinutes = Math.max(existing.waitMinutes ?? 15, waitMinutes);
-      continue;
-    }
-    seen.add(key);
-    stops.push({ name, waitMinutes });
+    const wait = row.waitMinutes;
+    const waitMinutes = typeof wait === "number" && wait >= 0 && wait <= 24 * 60 ? Math.round(wait) : 0;
+    const arrivalAt = localDateTime(normalizeWhen(row.arrivalAt));
+    const departureAt = localDateTime(normalizeWhen(row.departureAt));
+    stops.push({ name, waitMinutes, arrivalAt, departureAt });
   }
   return stops.length > 0 ? stops : undefined;
 }

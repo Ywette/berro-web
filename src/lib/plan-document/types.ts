@@ -5,6 +5,8 @@ export type PlanTripKind = QuoteTripKind;
 export type ExtractedPlanStop = {
   name: string;
   waitMinutes?: number;
+  arrivalAt?: string;
+  departureAt?: string;
 };
 
 export type ExtractedPlanFields = {

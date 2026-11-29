@@ -7,6 +7,8 @@ export type RoutePoint = {
   date: string;
   time: string;
   waitMinutes: number;
+  arrivalAt?: string;
+  departureAt?: string;
 };
 
 export function createRoutePoint(
@@ -66,7 +68,12 @@ export function routePointsToQuote(points: RoutePoint[]) {
   const stops: QuoteStop[] = [
     ...middle
       .filter((point) => point.place.trim())
-      .map((point) => createStop(point.place, point.waitMinutes || DEFAULT_STOP_WAIT_MINUTES)),
+      .map((point) => ({
+        ...createStop(point.place, point.waitMinutes),
+        placeId: point.placeId,
+        arrivalAt: point.arrivalAt,
+        departureAt: point.departureAt,
+      })),
   ];
   if (last?.place.trim() && last.waitMinutes > 0) {
     stops.push(createStop(last.place, last.waitMinutes));

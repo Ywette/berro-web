@@ -6,12 +6,16 @@ export type QuoteStop = {
   placeId?: string;
   name: string;
   waitMinutes: number;
+  arrivalAt?: string;
+  departureAt?: string;
 };
 
 export type PlanStopInput = {
   placeId?: string;
   name: string;
   waitMinutes?: number | null;
+  arrivalAt?: string;
+  departureAt?: string;
 };
 
 export function normalizeStopName(name: string) {
@@ -74,7 +78,10 @@ export function encodeStops(stops: QuoteStop[]) {
   return JSON.stringify(
     stops
       .filter((stop) => normalizeStopName(stop.name))
-      .map((stop) => ({ name: stop.name.trim(), placeId: stop.placeId, waitMinutes: sanitizeWaitMinutes(stop.waitMinutes) })),
+      .map((stop) => ({
+        name: stop.name.trim(), placeId: stop.placeId, waitMinutes: sanitizeWaitMinutes(stop.waitMinutes),
+        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt,
+      })),
   );
 }
 
@@ -84,11 +91,19 @@ export function decodeStops(value: string | undefined): QuoteStop[] {
     const parsed = JSON.parse(value) as PlanStopInput[];
     if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((stop) => typeof stop?.name === "string" && stop.name.trim()
-      ? [{ ...createStop(stop.name, stop.waitMinutes ?? DEFAULT_STOP_WAIT_MINUTES), placeId: typeof stop.placeId === "string" ? stop.placeId : undefined }]
+      ? [{ ...createStop(stop.name, stop.waitMinutes ?? DEFAULT_STOP_WAIT_MINUTES),
+        placeId: typeof stop.placeId === "string" ? stop.placeId : undefined,
+        arrivalAt: localDateTime(stop.arrivalAt), departureAt: localDateTime(stop.departureAt) }]
       : []);
   } catch {
     return [];
   }
+}
+
+export function localDateTime(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value ? value : undefined;
 }
 
 function sanitizeWaitMinutes(value: number) {
