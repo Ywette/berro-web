@@ -21,6 +21,7 @@ export function tripSchedule(
   stops: QuoteStop[],
   legMinutes: number[] | undefined,
   otherWaitingMinutes = 0,
+  finalArrival?: string,
 ) {
   function addMinutes(value: string | undefined, minutes: number | undefined) {
     if (!value || minutes === undefined) return undefined;
@@ -28,11 +29,17 @@ export function tripSchedule(
     return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16) : undefined;
   }
 
-  const legs = legMinutes?.length === stops.length + 1 ? legMinutes : undefined;
+  const locationCount = stops.filter((stop) => !stop.withoutLocation).length;
+  const legs = legMinutes?.length === locationCount + 1 ? legMinutes : undefined;
+  let legIndex = 0;
   let previousDeparture = localDateTime(departure);
   let conflict = false;
-  const scheduledStops = stops.map((stop, index) => {
-    const drivingArrival = addMinutes(previousDeparture, legs?.[index]);
+  const scheduledStops = stops.map((stop) => {
+    if (stop.withoutLocation) {
+      previousDeparture = addMinutes(previousDeparture, stop.waitMinutes);
+      return { ...stop, arrivalAt: undefined, departureAt: undefined };
+    }
+    const drivingArrival = addMinutes(previousDeparture, legs?.[legIndex++]);
     const arrivalAt = stop.arrivalAt && (!drivingArrival || stop.arrivalAt > drivingArrival)
       ? stop.arrivalAt : drivingArrival;
     const earliestDeparture = addMinutes(arrivalAt, stop.waitMinutes);
@@ -45,10 +52,28 @@ export function tripSchedule(
     previousDeparture = departureAt;
     return { ...stop, arrivalAt, departureAt, waitMinutes };
   });
-  const finalLeg = legs?.[stops.length];
+  const finalLeg = legs?.[locationCount];
+  const minimumArrivalAt = addMinutes(previousDeparture, finalLeg === undefined ? undefined : finalLeg + otherWaitingMinutes);
+  const requestedArrival = localDateTime(finalArrival);
+  const lastIndex = stops.findLastIndex((stop) => !stop.withoutLocation);
+  const last = scheduledStops[lastIndex];
+  let backCalculatedLastStop = false;
+  if (requestedArrival && last && !stops[lastIndex].departureAt) {
+    const trailingPauseMinutes = totalWaitingMinutes(stops.slice(lastIndex + 1));
+    const departureAt = addMinutes(requestedArrival, finalLeg === undefined ? undefined : -finalLeg - trailingPauseMinutes);
+    if (departureAt && last.arrivalAt && minimumArrivalAt && requestedArrival >= minimumArrivalAt) {
+      last.departureAt = departureAt;
+      last.waitMinutes = (Date.parse(`${departureAt}:00Z`) - Date.parse(`${last.arrivalAt}:00Z`)) / 60_000;
+      backCalculatedLastStop = true;
+    } else if (!departureAt || !last.arrivalAt) {
+      last.departureAt = undefined;
+    }
+  }
   return {
     stops: scheduledStops,
-    arrivalAt: addMinutes(previousDeparture, finalLeg === undefined ? undefined : finalLeg + otherWaitingMinutes),
+    arrivalAt: backCalculatedLastStop ? requestedArrival : minimumArrivalAt,
+    minimumArrivalAt,
+    backCalculatedLastStop,
     conflict,
   };
 }

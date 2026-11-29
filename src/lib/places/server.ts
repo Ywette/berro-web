@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/i18n/dictionary";
 import { splitRoutePlace } from "@/lib/orders/format-address";
+import { findTightTurnarounds, type RouteStep } from "./turnarounds";
 import { countryName, findCatalogPlace, placeName, searchCatalog } from "./catalog";
 import type { PlaceSuggestion, TripRoute } from "./types";
 
@@ -26,7 +27,7 @@ type GoogleAutocomplete = {
 };
 
 type GoogleRoutes = {
-  routes?: { distanceMeters?: number; duration?: string; legs?: { duration?: string }[] }[];
+  routes?: { distanceMeters?: number; duration?: string; legs?: { duration?: string; steps?: RouteStep[] }[] }[];
 };
 
 function routeDurationSeconds(value: string | undefined) {
@@ -155,9 +156,12 @@ async function googleRoute(key: string, origin: Waypoint, destination: Waypoint,
     headers: {
       "Content-Type": "application/json",
       "X-Goog-Api-Key": key,
-      "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.legs.duration",
+      "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.legs.duration,routes.legs.steps.distanceMeters,routes.legs.steps.navigationInstruction.maneuver,routes.legs.steps.polyline",
     },
-    body: JSON.stringify({ origin, destination, intermediates, travelMode: "DRIVE", languageCode: locale }),
+    body: JSON.stringify({
+      origin, destination, intermediates, travelMode: "DRIVE", languageCode: locale,
+      polylineQuality: "HIGH_QUALITY", polylineEncoding: "GEO_JSON_LINESTRING",
+    }),
   }).catch(() => null);
   if (response?.ok) {
     const data = await response.json().catch(() => null) as GoogleRoutes | null;
@@ -171,6 +175,7 @@ async function googleRoute(key: string, origin: Waypoint, destination: Waypoint,
       return {
         distanceKm: Math.round(route.distanceMeters / 1000),
         durationMinutes: Number.isFinite(seconds) ? Math.ceil(seconds / 60) : null,
+        tightTurnarounds: route.legs?.flatMap((leg) => findTightTurnarounds(leg.steps ?? [])),
         legMinutes: legSeconds?.map((leg) => Math.ceil(leg / 60)) ??
           (intermediates.length === 0 && Number.isFinite(seconds) ? [Math.ceil(seconds / 60)] : undefined),
         estimated: false,

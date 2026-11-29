@@ -1,3 +1,5 @@
+import type { TightTurnaround } from "@/lib/places/types";
+
 export const ORDER_STATUSES = [
   "new",
   "calculated",
@@ -30,7 +32,7 @@ export type StaffOrder = {
   updatedAt?: string;
   price?: number | null;
   calculation?: OrderCalculation | null;
-  routeEstimate?: { distanceKm: number; durationMinutes: number | null; mapsUrl: string } | null;
+  routeEstimate?: { distanceKm: number; durationMinutes: number | null; mapsUrl: string; tightTurnarounds?: TightTurnaround[] } | null;
   origin: string;
   destination: string;
   returnTo: string | null;
@@ -54,7 +56,7 @@ export type StaffOrder = {
   returnOn: string | null;
   returnAt?: string | null;
   tripDurationDays?: number | null;
-  stops: Array<{ name: string; waitMinutes: number; arrivalAt?: string; departureAt?: string }> | null;
+  stops: Array<{ name: string; waitMinutes: number; arrivalAt?: string; departureAt?: string; withoutLocation?: boolean }> | null;
   waitingMinutes: number | null;
   assignedDriverId: string | null;
   assignedDriverName: string | null;

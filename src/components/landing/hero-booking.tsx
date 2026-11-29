@@ -31,7 +31,7 @@ import {
   type QuoteOrderInput,
   type QuoteTripMode,
 } from "@/lib/orders/session-orders";
-import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, formatWaitingHours, MAX_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
+import { createStop, DEFAULT_STOP_WAIT_MINUTES, encodeStops, formatWaitingHours, isUnlocatedPause, MAX_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
 import {
   splitDateTime,
   toDatetimeLocalInput,
@@ -52,6 +52,7 @@ type HeroStop = {
   place: string;
   placeId?: string;
   duration: string;
+  withoutLocation?: boolean;
   arrivalAt?: string;
   departureAt?: string;
 };
@@ -218,13 +219,15 @@ export function HeroBooking({
   const excursionDurationDays =
     selectedExcursion?.durationDays ?? prefill?.durationDays ?? null;
   const excursionDate = selectedExcursion?.plannedDate ?? prefill?.plannedDate ?? null;
-  const quoteStops: QuoteStop[] = draft.stops.filter((stop) => stop.place.trim()).map((stop) => ({
-    ...createStop(stop.place, stop.duration === "" ? undefined : Number(stop.duration.replace(",", ".")) * 60, stop.id),
+  const quoteStops: QuoteStop[] = draft.stops.filter((stop) => stop.place.trim() || stop.duration || stop.withoutLocation).map((stop) => ({
+    ...createStop(stop.place.trim() || dictionary.hero.pauseWithoutLocation,
+      stop.duration === "" ? undefined : Number(stop.duration.replace(",", ".")) * 60, stop.id),
     placeId: stop.placeId,
     arrivalAt: stop.arrivalAt,
     departureAt: stop.departureAt,
+    withoutLocation: stop.withoutLocation || !stop.place.trim() || (!stop.placeId && isUnlocatedPause(stop.place)),
   }));
-  const routeStops = quoteStops.map((stop) => ({ label: stop.name, place: stop.placeId }));
+  const routeStops = quoteStops.filter((stop) => !stop.withoutLocation).map((stop) => ({ label: stop.name, place: stop.placeId }));
   const from = draft.pickup.trim();
   const to = draft.dropoff.trim();
   const routeRequest = !isExcursionOrder && draft.tripMode && from && to && (from !== to || routeStops.length)
@@ -233,12 +236,13 @@ export function HeroBooking({
   const [routeResult, setRouteResult] = useState<{ request: string; route: TripRoute } | null>(null);
   const route = routeRequest && routeResult?.request === routeRequest ? routeResult.route : null;
   const drivingMinutes = route?.durationMinutes ?? null;
-  const schedule = tripSchedule(draft.departureAt, quoteStops, route?.legMinutes, draft.otherWaitingMinutes);
+  const fixedArrival = draft.tripMode === "roundTrip" ? draft.returnAt : draft.arrivalAt;
+  const schedule = tripSchedule(draft.departureAt, quoteStops, route?.legMinutes, draft.otherWaitingMinutes, isExcursionOrder ? undefined : fixedArrival);
   const scheduledStops = new Map(schedule.stops.map((stop) => [stop.id, stop]));
   const autoArrival = draft.planDocumentName && !schedule.conflict ? schedule.arrivalAt : undefined;
   const arrivalAt = draft.arrivalAt || autoArrival || "";
   const returnAt = draft.returnAt || autoArrival || "";
-  const minimumEnd = schedule.arrivalAt ?? earliestArrival(draft.departureAt, drivingMinutes, quoteStops, draft.otherWaitingMinutes);
+  const minimumEnd = schedule.minimumArrivalAt ?? earliestArrival(draft.departureAt, drivingMinutes, quoteStops, draft.otherWaitingMinutes);
   const minimumPlaceholder = drivingMinutes !== null && minimumEnd
     ? formatDateTimeDisplay(minimumEnd)
     : undefined;
@@ -344,6 +348,7 @@ export function HeroBooking({
       ...newStop(stop.name, stop.waitMinutes),
       arrivalAt: stop.arrivalAt,
       departureAt: stop.departureAt,
+      withoutLocation: stop.withoutLocation,
     }));
     if (patch.tripMode === "roundTrip" && !(patch.stops && patch.stops.length > 0)) {
       patch.stops = [newStop()];
@@ -972,7 +977,19 @@ export function HeroBooking({
                             >
                               −
                             </button>
-                            {draft.planDocumentName && stop.place.trim() && (
+                            <label className="col-span-3 col-start-2 flex items-center gap-2 text-xs text-ivory/75">
+                              <input type="checkbox" checked={scheduled?.withoutLocation ?? false}
+                                disabled={(!stop.place.trim() && !stop.withoutLocation && Boolean(stop.duration)) ||
+                                  (!stop.placeId && isUnlocatedPause(stop.place))}
+                                onChange={(event) => {
+                                  const withoutLocation = event.target.checked;
+                                  patchDraft({
+                                    stops: draft.stops.map((item) => item.id === stop.id ? { ...item, withoutLocation } : item),
+                                  });
+                                }} />
+                              {dictionary.hero.pauseWithoutLocation}
+                            </label>
+                            {draft.planDocumentName && stop.place.trim() && !scheduled?.withoutLocation && (
                               <div className="col-start-2 col-span-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2">
                                 <div className="text-xs text-ivory/75">
                                   {stop.arrivalAt ? (
@@ -988,7 +1005,7 @@ export function HeroBooking({
                                   ) : (
                                     <p>{dictionary.hero.arrivalAt} · {scheduled?.arrivalAt ? formatDateTimeDisplay(scheduled.arrivalAt) : "—"}</p>
                                   )}
-                                  <p>{dictionary.hero.stopDuration} · {scheduled?.arrivalAt ? formatWaitingHours(scheduled.waitMinutes) : "—"}</p>
+                                  <p>{dictionary.hero.stopDuration} · {scheduled?.arrivalAt && scheduled.departureAt ? formatWaitingHours(scheduled.waitMinutes) : "—"}</p>
                                 </div>
                                 <DateTimeField
                                   label={dictionary.hero.departureAt}

@@ -51,6 +51,9 @@ export async function updateOrderAssignments(id: string, version: string, assign
     updated_at: new Date().toISOString(),
   }).eq("id", id).eq("updated_at", version).select("*").maybeSingle();
   if (error) console.error("[orders] assignment update failed", error.code, error.message);
+  if (error && (error.code === "PGRST204" || error.code === "42703") && /\bassignments\b/i.test(error.message)) {
+    return { error: "assignmentSetup" } as const;
+  }
   if (error || !data) return { error: error ? "failed" : "changed" } as const;
   revalidatePath("/staff/orders");
   revalidatePath("/staff/calendar");

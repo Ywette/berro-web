@@ -1,5 +1,6 @@
 import { formatRouteAddress, splitRoutePlace } from "@/lib/orders/format-address";
 import { formatDate } from "@/lib/content/format-date";
+import { formatDuration } from "@/lib/quote";
 import type { StaffOrder } from "@/types/dashboard";
 
 export function escapeHtml(value: string) {
@@ -27,9 +28,10 @@ export function orderEmailSchedule(order: StaffOrder) {
     { name: order.origin, details: [time("Izbraukšana", order.departureAt || order.departureOn)] },
     ...(order.stops ?? []).map((stop) => ({
       name: stop.name,
-      details: [
+      details: stop.withoutLocation ? [`Gaidīšana: ${formatDuration(stop.waitMinutes, "lv")}`] : [
         time("Ierašanās", stop.arrivalAt),
-        stop.arrivalAt || !stop.departureAt ? `Gaidīšana: ${stop.waitMinutes} min` : "Gaidīšana: jāaprēķina",
+        Boolean(stop.arrivalAt) === Boolean(stop.departureAt)
+          ? `Gaidīšana: ${formatDuration(stop.waitMinutes, "lv")}` : "Gaidīšana: jāaprēķina",
         time("Izbraukšana", stop.departureAt),
       ],
     })),

@@ -372,6 +372,7 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
         waitMinutes: stop.waitMinutes ?? 0,
         arrivalAt: stop.arrivalAt,
         departureAt: stop.departureAt,
+        withoutLocation: stop.withoutLocation,
       }));
       nextPoints.splice(1, 0, ...middle);
       setStopsFromPlan(true);
@@ -421,7 +422,8 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
           fromPlace: from.placeId,
           to: to.place,
           toPlace: to.placeId,
-          stops: routePointsToQuote(sourcePoints).stops.map((stop) => ({ label: stop.name, place: stop.placeId })),
+          stops: routePointsToQuote(sourcePoints).stops.filter((stop) => !stop.withoutLocation)
+            .map((stop) => ({ label: stop.name, place: stop.placeId })),
           locale: dictionary.locale,
         }),
       });
@@ -881,6 +883,7 @@ export function QuotePlanForm({ formId = "plan-book", defaults }: QuotePlanFormP
                   waitMinutes: stop.waitMinutes,
                   arrivalAt: stop.arrivalAt,
                   departureAt: stop.departureAt,
+                  withoutLocation: stop.withoutLocation,
                 })),
                 { ...last, waitMinutes: last.waitMinutes },
               ];

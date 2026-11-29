@@ -5,10 +5,17 @@ export type PlaceSuggestion = {
   secondary: string;
 };
 
+export type TightTurnaround = {
+  latitude: number;
+  longitude: number;
+  distanceMeters: number;
+};
+
 export type TripRoute = {
   distanceKm: number | null;
   durationMinutes: number | null;
   legMinutes?: number[];
+  tightTurnarounds?: TightTurnaround[];
   estimated: boolean;
   mapsUrl: string;
   embedUrl: string | null;

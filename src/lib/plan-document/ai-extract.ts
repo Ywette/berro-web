@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/i18n/locale";
-import { localDateTime } from "@/lib/orders/stops";
+import { DEFAULT_STOP_WAIT_MINUTES, isUnlocatedPause, localDateTime } from "@/lib/orders/stops";
 import type { ExtractedPlanFields, PlanTripKind } from "@/lib/plan-document/types";
 import { quoteTripKinds } from "@/lib/quote-trips";
 
@@ -61,10 +61,13 @@ export async function extractPlanFieldsWithAi(
               '- For pickup, dropoff, and every stop or returnPickup, the written street address is the authoritative routing location even when it conflicts with a venue name. If both are stated, write "Venue name (full street address, city, country if stated)". Preserve the full street name and house number. If only an address is stated, return that address alone. If only a venue name is stated, keep it and do not guess an address.',
               "- Read the itinerary from start to finish in document order.",
               '- stops = ordered intermediate visits as [{"name":"...","arrivalAt":null,"departureAt":null,"waitMinutes":null}]. Record arrival and onward departure at the stop separately. A guest pickup, boarding, or return departure at an intermediate venue is that stop’s departureAt. Only extract waitMinutes if explicitly stated. Keep separate repeated visits in order. Preserve full written addresses alongside place names.',
+              '- For a break with no named physical location, such as "Čuru pauze", include a stop with its label, withoutLocation:true, and the stated waitMinutes or null if unknown. Keep each break as a separate item, even when labels repeat. A named venue like Rakvere Sports Centre is a physical stop even without a street address.',
               '- returnsToPickup = true if the document explicitly says passengers return to the original pickup, including "atpakaļ uz to pašu izbraukšanas vietu". Then copy the entire pickup value into dropoff, including its address. The first destination is an intermediate stop even if the vehicle leaves it between drop-off and collection.',
               '- returnPickup = for a return to the original pickup, separately extract the intermediate venue where guests board to go back and its scheduled departureAt, using the same object shape as a stop. Also include that venue in stops in travel order. Use null for returnPickup if there is no separate return boarding venue.',
               '- departure = trip start date-time at pickup',
               '- returnAt = explicitly stated final arrival at dropoff only. Leave null if unknown. Never copy the departure from the last stop into returnAt. The application calculates missing arrivals and waiting from Google driving times and stop schedules.',
+              '- If the plan fixes final arrival and the last stop has only a short pause followed by a generated departure equal to stop arrival plus that pause, treat the pause as a minimum. Leave departureAt null on both the last stop and returnPickup so the application can subtract the final driving leg from returnAt and count the intervening time as waiting. Keep an independently booked boarding or departure time, and set departureIsFixed to true for it.',
+              '- Example: leave Daugavas sporta nams on 17 December at 09:00, arrive at Rakvere Sports Centre at 13:25, a 15 minute pause gives 13:40, and the final arrival back in Riga is 20 December at 22:00. Record the Rakvere stop arrival at 17 December 13:25, waitMinutes as 15, its departureAt as null, and returnAt as 20 December 22:00. Do not calculate the last departure yourself.',
               '- Example: depart Radisson Blu Hotel in Riga at 17:40 on 18 December for Hotel Jūrmala Spa, collect guests there at 00:00 and bring them back to Radisson Blu. Output {"pickup":"Radisson Blu Hotel, Rīga","dropoff":"Radisson Blu Hotel, Rīga","departure":"YYYY-12-18T17:40","returnsToPickup":true,"stops":[{"name":"Hotel Jūrmala Spa","arrivalAt":null,"waitMinutes":null,"departureAt":"YYYY-12-19T00:00"}],"returnPickup":{"name":"Hotel Jūrmala Spa","departureAt":"YYYY-12-19T00:00"},"returnAt":null}, replacing YYYY with the booking year.',
               `Local date in Riga is ${today}. For a booking date without a year use the next occurrence unless the document establishes a year. Advance the calendar day when an overnight itinerary crosses midnight, including 00:00 after an evening departure, unless an explicit date says otherwise.`,
               '- trip is one of "Bus Rental", "Minibus Rental", "Transfer", "Excursions", or null; prefer Excursions for tour/excursion plans, Transfer for airport/point-to-point rides, Minibus Rental for smaller vans/VIP, Bus Rental for coach hire without a fixed tour',
@@ -178,7 +181,22 @@ function sanitizeFields(value: unknown): ExtractedPlanFields | null {
     }
   }
   if (stops.length) fields.stops = stops;
-  const lastStop = stops?.at(-1);
+  const lastStop = stops.findLast((stop) => !stop.withoutLocation);
+  const sourceStops = Array.isArray(raw.stops) ? raw.stops : [];
+  const sourceLastStop = sourceStops.findLast((stop) =>
+    stop && typeof stop.name === "string" && stop.withoutLocation !== true && !isUnlocatedPause(stop.name));
+  const departureIsFixed = sourceLastStop?.departureIsFixed === true ||
+    (raw.returnPickup as Record<string, unknown> | null)?.departureIsFixed === true;
+  if (lastStop && pickup && dropoff && normalizePlace(pickup) === normalizePlace(dropoff) &&
+      !departureIsFixed && lastStop.arrivalAt && lastStop.departureAt &&
+      typeof lastStop.waitMinutes === "number" && lastStop.waitMinutes > 0 && lastStop.waitMinutes <= 60) {
+    const arrival = Date.parse(`${lastStop.arrivalAt}:00Z`);
+    const departure = Date.parse(`${lastStop.departureAt}:00Z`);
+    const finalArrival = Date.parse(`${localDateTime(returnAt)}:00Z`);
+    if (departure - arrival === lastStop.waitMinutes * 60_000 && finalArrival - departure >= 86_400_000) {
+      delete lastStop.departureAt;
+    }
+  }
   if (returnAt && (returnAt !== lastStop?.departureAt || lastStop.name === dropoff)) {
     fields.returnAt = returnAt;
   }
@@ -204,11 +222,13 @@ function sanitizeStops(value: unknown) {
     const row = item as Record<string, unknown>;
     const name = cleanText(row.name, 240);
     if (!name) continue;
+    const withoutLocation = row.withoutLocation === true || isUnlocatedPause(name);
     const wait = row.waitMinutes;
-    const waitMinutes = typeof wait === "number" && wait >= 0 && wait <= 24 * 60 ? Math.round(wait) : 0;
+    const waitMinutes = typeof wait === "number" && wait >= 0 && wait <= 24 * 60
+      ? Math.round(wait) : withoutLocation ? DEFAULT_STOP_WAIT_MINUTES : 0;
     const arrivalAt = localDateTime(normalizeWhen(row.arrivalAt));
     const departureAt = localDateTime(normalizeWhen(row.departureAt));
-    stops.push({ name, waitMinutes, arrivalAt, departureAt });
+    stops.push({ name, waitMinutes, arrivalAt, departureAt, withoutLocation });
   }
   return stops.length > 0 ? stops : undefined;
 }

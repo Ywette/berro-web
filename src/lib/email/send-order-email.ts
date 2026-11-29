@@ -4,7 +4,9 @@ import { escapeHtml, orderEmailSchedule, orderEmailRouteTimeline } from "@/lib/e
 import { dictionaries } from "@/lib/i18n/dictionary";
 import { formatDuration } from "@/lib/quote";
 import type { QuoteOrderInput } from "@/lib/orders/session-orders";
+import { formatTripDuration, tripDurationDays } from "@/lib/orders/trip-duration";
 import { mapsDirectionsUrl } from "@/lib/places/server";
+import { turnaroundMapUrl } from "@/lib/places/turnarounds";
 import { formatTravelTypeLabel } from "@/lib/quote-travel-types";
 import type { StaffOrder } from "@/types/dashboard";
 
@@ -61,7 +63,7 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
     }
   }
   const destination = order.returnTo || order.destination;
-  const stops = (order.stops ?? []).map((stop) => ({ label: stop.name }));
+  const stops = (order.stops ?? []).filter((stop) => !stop.withoutLocation).map((stop) => ({ label: stop.name }));
   if (order.returnTo && order.destination !== "—") stops.push({ label: order.destination });
   if (!mapsUrl && order.origin && order.origin !== "—" && destination && destination !== "—" &&
       (order.origin !== destination || stops.length)) {
@@ -80,10 +82,13 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
     `Brauciena veids: ${travelType}`,
   ].filter((line) => line !== null);
 
+  const staff = dictionaries.lv.staffDashboard;
+  const days = order.tripDurationDays ?? tripDurationDays(order.departureOn, order.returnOn);
   const details = [
     mapsLabel,
     estimate && !(order.stops ?? []).some((stop) => stop.departureAt && !stop.arrivalAt)
       ? null : "Jāpārbauda maršruta aprēķins",
+    days !== null ? `${staff.tripDuration}: ${formatTripDuration(days, "lv", staff.tripDurationDays, order.departureAt, order.returnAt)}` : null,
     `Pasažieri: ${order.passengerCount || "—"}`,
     "",
     `Vārds: ${order.requestorName || "—"}`,
@@ -102,15 +107,24 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
     ${routePoints.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">${orderEmailRouteTimeline(routePoints)}</table>` : "—"}
   </td></tr></table>`;
   const routeText = `Maršruts\n${routePoints.join("\n\n") || "—"}`;
+  const turnaroundLinks = (estimate?.tightTurnarounds ?? []).map((warning, index) => ({
+    label: `${staff.viewTurnaround} ${index + 1} · ${warning.distanceMeters} m`,
+    url: turnaroundMapUrl(warning),
+  }));
+  const turnaroundHtml = turnaroundLinks.length
+    ? `<p><strong>${escapeHtml(staff.tightTurnaround)}</strong><br>${turnaroundLinks.map(({ label, url }) =>
+      `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`).join("<br>")}</p>`
+    : "";
   const detailsHtml = details.map((line) => {
     if (mapsLabel && mapsUrl && line === mapsLabel) {
       return `<a href="${escapeHtml(mapsUrl)}">${escapeHtml(mapsLabel)}</a>`;
     }
     return line ? escapeHtml(line).replace(/\r?\n/g, "<br>") : "&nbsp;";
   }).join("<br>");
-  const html = `<div lang="lv" style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#242124">${introduction.map((line) => line ? escapeHtml(line) : "&nbsp;").join("<br>")}${routeHtml}${detailsHtml}<p><a href="${escapeHtml(staffOrdersUrl)}">Atvērt pieteikumu</a></p></div>`;
+  const html = `<div lang="lv" style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#242124">${introduction.map((line) => line ? escapeHtml(line) : "&nbsp;").join("<br>")}${routeHtml}${turnaroundHtml}${detailsHtml}<p><a href="${escapeHtml(staffOrdersUrl)}">Atvērt pieteikumu</a></p></div>`;
   const text = [
     ...introduction, "", routeText, "",
+    ...(turnaroundLinks.length ? [staff.tightTurnaround, ...turnaroundLinks.map(({ label, url }) => `${label}\n${url}`), ""] : []),
     ...details.map((line) => line === mapsLabel && mapsUrl ? `${line}\n${mapsUrl}` : line),
     "", `Atvērt pieteikumu: ${staffOrdersUrl}`,
   ].join("\n");

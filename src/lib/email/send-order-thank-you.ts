@@ -1,8 +1,10 @@
 import { Resend } from "resend";
-import { formatDate } from "@/lib/content/format-date";
+import { formatBookingDate } from "@/lib/content/format-date";
+import { dictionaries } from "@/lib/i18n/dictionary";
 import { parseLocale } from "@/lib/i18n/locale";
 import { escapeHtml, orderEmailRoutePoints, orderEmailRouteTimeline } from "@/lib/email/order-route";
 import type { QuoteOrderInput } from "@/lib/orders/session-orders";
+import { formatTripDuration, tripDurationDays } from "@/lib/orders/trip-duration";
 import type { StaffOrder } from "@/types/dashboard";
 
 const copy = {
@@ -73,9 +75,12 @@ export async function sendOrderThankYouEmail(order: StaffOrder, input?: QuoteOrd
   const name = order.requestorName?.trim();
   const greeting = name ? `${t.hello} ${name},` : t.greeting;
   const routePoints = orderEmailRoutePoints(order);
+  const staff = dictionaries[language].staffDashboard;
+  const days = order.tripDurationDays ?? tripDurationDays(order.departureOn, order.returnOn);
   const rows = [
-    [t.departure, order.departureOn && formatDate(order.departureOn)],
-    [t.returning, order.returnOn && formatDate(order.returnOn)],
+    [t.departure, (order.departureOn || order.departureAt) && formatBookingDate(order.departureOn, order.departureAt)],
+    [t.returning, (order.returnOn || order.returnAt) && formatBookingDate(order.returnOn, order.returnAt)],
+    [staff.tripDuration, days !== null && formatTripDuration(days, language, staff.tripDurationDays, order.departureAt, order.returnAt)],
     [t.passengers, String(order.passengerCount)],
   ].filter((row): row is [string, string] => Boolean(row[1]));
   const text = [
@@ -86,7 +91,7 @@ export async function sendOrderThankYouEmail(order: StaffOrder, input?: QuoteOrd
     t.contact, "", t.regards, t.team, "berro@berro.lv",
   ].join("\n");
   const rowsHtml = rows.map(([label, value]) =>
-    `<tr><td style="padding:7px 8px 7px 0;color:#777;font-size:13px;line-height:1.4;vertical-align:top">${escapeHtml(label)}</td><td style="padding:7px 0;color:#242124;font-size:14px;font-weight:bold;line-height:1.4;vertical-align:top;white-space:nowrap">${escapeHtml(value)}</td></tr>`
+    `<tr><td style="padding:7px 8px 7px 0;color:#777;font-size:13px;line-height:1.4;vertical-align:top">${escapeHtml(label)}</td><td style="padding:7px 0;color:#242124;font-size:14px;font-weight:bold;line-height:1.4;vertical-align:top">${escapeHtml(value)}</td></tr>`
   ).join("");
   const routeHtml = orderEmailRouteTimeline(routePoints);
   const logo = escapeHtml(`${siteUrl()}/brand/berro-travel-logo-dark.png`);

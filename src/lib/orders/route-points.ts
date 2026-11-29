@@ -1,4 +1,4 @@
-import { createStop, DEFAULT_STOP_WAIT_MINUTES, type QuoteStop } from "@/lib/orders/stops";
+import { createStop, DEFAULT_STOP_WAIT_MINUTES, isUnlocatedPause, type QuoteStop } from "@/lib/orders/stops";
 
 export type RoutePoint = {
   id: string;
@@ -9,6 +9,7 @@ export type RoutePoint = {
   waitMinutes: number;
   arrivalAt?: string;
   departureAt?: string;
+  withoutLocation?: boolean;
 };
 
 export function createRoutePoint(
@@ -73,6 +74,7 @@ export function routePointsToQuote(points: RoutePoint[]) {
         placeId: point.placeId,
         arrivalAt: point.arrivalAt,
         departureAt: point.departureAt,
+        withoutLocation: point.withoutLocation || (!point.placeId && isUnlocatedPause(point.place)),
       })),
   ];
   if (last?.place.trim() && last.waitMinutes > 0) {

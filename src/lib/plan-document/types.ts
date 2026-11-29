@@ -7,6 +7,7 @@ export type ExtractedPlanStop = {
   waitMinutes?: number;
   arrivalAt?: string;
   departureAt?: string;
+  withoutLocation?: boolean;
 };
 
 export type ExtractedPlanFields = {

@@ -5,17 +5,12 @@ import { orderAssignments } from "@/lib/staff/assignments";
 import Link from "next/link";
 import type { RefObject } from "react";
 import { useDictionary } from "@/components/i18n/locale-provider";
-import { formatDate } from "@/lib/content/format-date";
+import { formatBookingDate } from "@/lib/content/format-date";
 import type { FleetVehicle } from "@/lib/content/fleet";
 import { formatRouteAddress } from "@/lib/orders/format-address";
 import { vehicleLabel } from "@/lib/staff/availability";
 import type { StaffOrder } from "@/types/dashboard";
 import type { Employee } from "@/types/staff";
-
-function bookingDate(day: string | null, timestamp?: string | null) {
-  const time = timestamp?.match(/T(\d{2}:\d{2})/)?.[1];
-  return day ? [formatDate(day), time].filter(Boolean).join(" ") : "—";
-}
 
 export function CalendarOrderSummary({
   dialogRef,
@@ -70,8 +65,8 @@ export function CalendarOrderSummary({
               {route && <p className="mt-2 text-sm break-words">{route}</p>}
               <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
                 {[
-                  [staff.availableFrom, bookingDate(order.departureOn, order.departureAt)],
-                  [staff.availableTo, bookingDate(order.returnOn, order.returnAt)],
+                  [staff.availableFrom, formatBookingDate(order.departureOn, order.departureAt)],
+                  [staff.availableTo, formatBookingDate(order.returnOn, order.returnAt)],
                   [staff.passengers, order.passengerCount],
                   [staff.assignedDriver, driverNames.join(", ") || staff.unassigned],
                   [staff.assignedVehicle, vehicleNames.join(", ") || staff.unassigned],

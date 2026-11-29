@@ -17,12 +17,13 @@ import { formatHeardAboutLabel } from "@/lib/quote-heard-about";
 import { employeeChoices, vehicleChoices, vehicleLabel } from "@/lib/staff/availability";
 import type { OrderAssignments, OrderStatus, StaffOrder } from "@/types/dashboard";
 import { formatTripDuration, tripDurationDays } from "@/lib/orders/trip-duration";
-import { formatDate, formatRigaTimestamp } from "@/lib/content/format-date";
+import { formatBookingDate, formatRigaTimestamp } from "@/lib/content/format-date";
 import { formatWaterPrice } from "@/lib/content/format-price";
 import { formatDuration } from "@/lib/quote";
 import { formatRouteAddress } from "@/lib/orders/format-address";
 import { toggleOrderStatus } from "@/lib/orders/statuses";
 import { formatDateTimeDisplay } from "@/components/landing/datetime-field";
+import { turnaroundMapUrl } from "@/lib/places/turnarounds";
 
 function AssignmentDropdown({ label, summary, disabled, children }: {
   label: string;
@@ -30,12 +31,37 @@ function AssignmentDropdown({ label, summary, disabled, children }: {
   disabled: boolean;
   children: ReactNode;
 }) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      const details = detailsRef.current;
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
+        details.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+  useEffect(() => {
+    if (disabled && detailsRef.current) detailsRef.current.open = false;
+  }, [disabled]);
+
   return (
     <div className="min-w-0">
       <dt className="text-sm text-mist">{label}</dt>
       <dd>
-        <details className="group mt-1 rounded-lg border border-staff-control bg-night text-sm">
-          <summary aria-label={`${label}: ${summary}`}
+        <details ref={detailsRef} className="group mt-1 rounded-lg border border-staff-control bg-night text-sm"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}>
+          <summary aria-label={`${label}: ${summary}`} aria-disabled={disabled || undefined}
+            onClick={(event) => { if (disabled) event.preventDefault(); }}
             className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 break-words">{summary}</span>
             <svg viewBox="0 0 16 16" className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true">
@@ -81,6 +107,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   const [savedAssignment, setSavedAssignment] = useState<OrderAssignments | null>(null);
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [assignmentError, setAssignmentError] = useState("");
+  const [assignmentSaved, setAssignmentSaved] = useState(false);
   const assignmentChanged = Boolean(assignment && savedAssignment &&
     JSON.stringify(assignment) !== JSON.stringify(savedAssignment));
   const draftKey = `berro:order-draft:${userId}:${id}`;
@@ -123,20 +150,37 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
     if (!assignment || !assignmentChanged || assignmentBusy) return;
     setAssignmentBusy(true);
     setAssignmentError("");
+    setAssignmentSaved(false);
     try {
       let updated: StaffOrder;
       if (next.updatedAt) {
         const result = await updateOrderAssignments(next.id, next.updatedAt, assignment);
-        if (result.error) { setAssignmentError(staff.orderEdit[result.error]); return; }
+        if (result.error) {
+          setAssignmentError(result.error === "assignmentSetup" ? staff.assignmentSetup : staff.orderEdit[result.error]);
+          return;
+        }
         updated = result.order;
         try { clearAssignmentPatch(next.id); } catch { /* The database update has already succeeded. */ }
+        try {
+          const raw = sessionStorage.getItem(draftKey);
+          if (raw) {
+            const draft = JSON.parse(raw);
+            if (draft.version === next.updatedAt) {
+              sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, version: updated.updatedAt }));
+            }
+          }
+        } catch { /* The database update has already succeeded. */ }
       } else {
         updated = withOrderAssignments(next, assignment);
         rememberOrderAssignments(updated);
         writeSessionOrders([updated, ...readSessionOrders().filter((item) => item.id !== next.id)]);
       }
-      setSavedAssignment(assignment);
-      setOrder(applyLocalCalculations([updated])[0]);
+      const persisted = orderAssignments(updated);
+      setAssignment(persisted);
+      setSavedAssignment(persisted);
+      try { updated = applyLocalCalculations([updated])[0]; } catch { /* Keep the saved order if browser storage is unavailable. */ }
+      setOrder(updated);
+      setAssignmentSaved(true);
     } catch { setAssignmentError(staff.orderEdit.failed); }
     finally { setAssignmentBusy(false); }
   }
@@ -271,9 +315,9 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   ] as const;
   const travelDetails = [
     [staff.orderedOn, order.createdAt && formatRigaTimestamp(order.createdAt)],
-    [dictionary.hero.departureDate, order.departureOn && formatDate(order.departureOn)],
-    [dictionary.hero.returnDate, order.returnOn && formatDate(order.returnOn)],
-    [staff.tripDuration, formatTripDuration(duration, dictionary.locale, staff.tripDurationDays)],
+    [dictionary.hero.departureDate, (order.departureOn || order.departureAt) && formatBookingDate(order.departureOn, order.departureAt)],
+    [dictionary.hero.returnDate, (order.returnOn || order.returnAt) && formatBookingDate(order.returnOn, order.returnAt)],
+    [staff.tripDuration, formatTripDuration(duration, dictionary.locale, staff.tripDurationDays, order.departureAt, order.returnAt)],
     [staff.passengers, order.passengerCount],
     [dictionary.quote.travelTypeLabel, order.travelType && formatTravelTypeLabel(
       order.travelType, order.travelTypeDetail, dictionary.quote.travelTypeOptions,
@@ -300,7 +344,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                   {"arrivalAt" in timing && timing.arrivalAt && (
                     <p>{dictionary.hero.arrivalAt} · {formatDateTimeDisplay(timing.arrivalAt.slice(0, 16))}</p>
                   )}
-                  {"waitMinutes" in timing && timing.arrivalAt && timing.waitMinutes > 0 && (
+                  {"waitMinutes" in timing && (timing.withoutLocation || (timing.arrivalAt && timing.departureAt)) && timing.waitMinutes > 0 && (
                     <p>{dictionary.hero.stopDuration} · {formatDuration(timing.waitMinutes, dictionary.locale)}</p>
                   )}
                   {"departureAt" in timing && timing.departureAt && (
@@ -314,6 +358,20 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
             <a href={estimate.mapsUrl} target="_blank" rel="noreferrer" className="text-sm underline">
               Google Maps · {estimate.distanceKm} km{estimate.durationMinutes !== null && ` · ${formatDuration(estimate.durationMinutes, dictionary.locale)}`}
             </a>
+          )}
+          {Boolean(estimate?.tightTurnarounds?.length) && (
+            <div className="mt-3 rounded-lg border border-champagne/40 p-3 text-sm">
+              <p className="text-champagne">{staff.tightTurnaround}</p>
+              <ul className="mt-1 space-y-1">
+                {estimate?.tightTurnarounds?.map((warning, index) => (
+                  <li key={index}>
+                    <a href={turnaroundMapUrl(warning)} target="_blank" rel="noreferrer" className="underline">
+                      {staff.viewTurnaround} {index + 1} · {warning.distanceMeters} m
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
         <div className="grid gap-6 border-t border-line pt-4 sm:grid-cols-2">
@@ -343,6 +401,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                                   ? [...current.drivers, { ...driver, vehicleId: current.vehicleIds.length === 1 ? current.vehicleIds[0] : null }]
                                   : current.drivers.filter((item) => item.id !== driver.id) });
                                 setAssignmentError("");
+                                setAssignmentSaved(false);
                               }} />
                             {driver.name ?? driver.id}
                           </label>
@@ -354,6 +413,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                                 setAssignment((current) => current && { ...current, drivers: current.drivers.map((item) =>
                                   item.id === driver.id ? { ...item, vehicleId } : item) });
                                 setAssignmentError("");
+                                setAssignmentSaved(false);
                               }}>
                               <option value="">{staff.unassigned}</option>
                               {selectedAssignments.vehicleIds.map((vehicleId) => <option key={vehicleId} value={vehicleId}>{vehicleName(vehicleId)}</option>)}
@@ -384,6 +444,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
                               return { vehicleIds, drivers };
                             });
                             setAssignmentError("");
+                            setAssignmentSaved(false);
                           }} />
                         {vehicleName(vehicleId)}
                       </label>
@@ -465,14 +526,24 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
           }} className="rounded-lg border border-staff-control px-4 py-2 text-sm font-medium text-ivory hover:bg-staff-hover" aria-expanded={editing} aria-controls="order-edit">
             {editing ? staff.fleetFormClose : staff.editTransport}
           </button>
+          {assignmentChanged && (editing || (calculating && !calculationLocked && calculationDirty)) && (
+            <button type="button" disabled={assignmentBusy || statusBusy} onClick={() => void saveAssignment(order)}
+              className="rounded-lg border border-staff-control px-4 py-2 text-sm font-medium text-ivory hover:bg-staff-hover disabled:opacity-50">
+              {assignmentBusy ? staff.savingAssignments : staff.saveAssignments}
+            </button>
+          )}
           <button type={editing || (calculating && !calculationLocked && (!assignmentChanged || calculationDirty)) ? "submit" : "button"} form={editing ? "edit" : "order-calculation-form"}
             onClick={() => { if (!editing && (!calculating || calculationLocked || (assignmentChanged && !calculationDirty))) void saveAssignment(order); }}
             disabled={assignmentBusy || statusBusy || (!assignmentChanged && !editing && (!calculating || calculationLocked))}
             className="rounded-lg bg-burgundy px-4 py-2 text-sm font-medium text-staff-on-accent hover:bg-burgundy-deep disabled:opacity-50">
-            {staff.saveOrderChanges}
+            {assignmentBusy && !editing && (!calculating || calculationLocked || !calculationDirty)
+              ? staff.savingAssignments : staff.saveOrderChanges}
           </button>
         </div>
         {assignmentError && <p role="alert" className="text-sm text-staff-danger">{assignmentError}</p>}
+        <p role="status" className="text-sm text-staff-success empty:sr-only">
+          {assignmentSaved && !assignmentChanged ? staff.assignmentsSaved : ""}
+        </p>
         <dialog ref={ref} aria-labelledby="delete-order-title" onCancel={(event) => { event.preventDefault(); if (!busy) closeDelete(); }}
           className="m-auto w-[min(32rem,94vw)] space-y-5 rounded-xl border border-line bg-card p-6 text-ivory backdrop:bg-black/70">
           <h2 id="delete-order-title" className="text-lg font-semibold">{staff.orderEdit.remove}</h2>

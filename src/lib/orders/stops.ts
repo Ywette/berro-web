@@ -8,6 +8,7 @@ export type QuoteStop = {
   waitMinutes: number;
   arrivalAt?: string;
   departureAt?: string;
+  withoutLocation?: boolean;
 };
 
 export type PlanStopInput = {
@@ -16,10 +17,16 @@ export type PlanStopInput = {
   waitMinutes?: number | null;
   arrivalAt?: string;
   departureAt?: string;
+  withoutLocation?: boolean;
 };
 
 export function normalizeStopName(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function isUnlocatedPause(name: string) {
+  return /^(?:(?:čuru|tualetes|atpūtas|kafijas|pusdienu|ēšanas) pauze|pauze|(?:restroom|toilet|bathroom|rest|coffee|lunch) break|break|pause)$/iu
+    .test(normalizeStopName(name));
 }
 
 export function createStop(
@@ -80,7 +87,7 @@ export function encodeStops(stops: QuoteStop[]) {
       .filter((stop) => normalizeStopName(stop.name))
       .map((stop) => ({
         name: stop.name.trim(), placeId: stop.placeId, waitMinutes: sanitizeWaitMinutes(stop.waitMinutes),
-        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt,
+        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt, withoutLocation: stop.withoutLocation,
       })),
   );
 }
@@ -93,7 +100,8 @@ export function decodeStops(value: string | undefined): QuoteStop[] {
     return parsed.flatMap((stop) => typeof stop?.name === "string" && stop.name.trim()
       ? [{ ...createStop(stop.name, stop.waitMinutes ?? DEFAULT_STOP_WAIT_MINUTES),
         placeId: typeof stop.placeId === "string" ? stop.placeId : undefined,
-        arrivalAt: localDateTime(stop.arrivalAt), departureAt: localDateTime(stop.departureAt) }]
+        arrivalAt: localDateTime(stop.arrivalAt), departureAt: localDateTime(stop.departureAt),
+        withoutLocation: stop.withoutLocation === true || (!stop.placeId && isUnlocatedPause(stop.name)) }]
       : []);
   } catch {
     return [];

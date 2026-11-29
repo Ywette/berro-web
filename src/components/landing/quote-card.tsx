@@ -232,7 +232,7 @@ export function QuoteCard({
     }
     if (fields.stops?.length) {
       setStops(fields.stops.map((stop) => ({ ...createStop(stop.name, stop.waitMinutes ?? 0),
-        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt })));
+        arrivalAt: stop.arrivalAt, departureAt: stop.departureAt, withoutLocation: stop.withoutLocation })));
       setStopsFromPlan(true);
     }
     if (typeof fields.otherWaitingMinutes === "number" && fields.otherWaitingMinutes > 0) {

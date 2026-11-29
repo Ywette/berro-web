@@ -110,7 +110,6 @@ export async function uploadOrderPlanDocument(
 export function staffOrderToRow(order: StaffOrder, input: QuoteOrderInput) {
   return {
     id: order.id,
-    reference: order.reference,
     ...(input.locale ? { request_locale: input.locale } : {}),
     ...(order.excursionSlug ? { excursion_slug: order.excursionSlug, excursion_title: order.excursionTitle } : {}),
     ...(order.routeEstimate ? { route_estimate: order.routeEstimate } : {}),
@@ -169,9 +168,10 @@ export async function insertOrder(
   const order = orderFromQuoteInput(input);
 
   const stops = decodeStops(input.stops);
+  const routeStops = stops.filter((stop) => !stop.withoutLocation);
   const locale = parseLocale(input.locale);
   const hasEndpoints = input.pickup?.trim() && input.dropoff?.trim();
-  const hasJourney = input.pickup !== input.dropoff || stops.length > 0;
+  const hasJourney = input.pickup !== input.dropoff || routeStops.length > 0;
   let legMinutes: number[] | undefined;
   if (hasEndpoints && hasJourney) {
     try {
@@ -179,10 +179,13 @@ export async function insertOrder(
         { label: input.pickup, place: input.pickupPlace },
         { label: input.dropoff, place: input.dropoffPlace },
         locale,
-        stops.map((stop) => ({ label: stop.name, place: stop.placeId })),
+        routeStops.map((stop) => ({ label: stop.name, place: stop.placeId })),
       );
       if (route && !route.estimated && route.distanceKm !== null) {
-        order.routeEstimate = { distanceKm: route.distanceKm, durationMinutes: route.durationMinutes, mapsUrl: route.mapsUrl };
+        order.routeEstimate = {
+          distanceKm: route.distanceKm, durationMinutes: route.durationMinutes, mapsUrl: route.mapsUrl,
+          tightTurnarounds: route.tightTurnarounds,
+        };
         legMinutes = route.legMinutes;
       }
     } catch {
@@ -192,8 +195,8 @@ export async function insertOrder(
 
   const waitingInput = Number(input.otherWaitingMinutes ?? "");
   const otherWaiting = Number.isFinite(waitingInput) ? Math.max(0, Math.round(waitingInput)) : 0;
-  const schedule = tripSchedule(input.departure, stops, legMinutes, otherWaiting);
-  const minimumEnd = schedule.arrivalAt ?? earliestArrival(
+  const schedule = tripSchedule(input.departure, stops, legMinutes, otherWaiting, input.excursionSlug ? undefined : input.returnAt);
+  const minimumEnd = schedule.minimumArrivalAt ?? earliestArrival(
     input.departure,
     order.routeEstimate?.durationMinutes,
     stops,
@@ -203,9 +206,11 @@ export async function insertOrder(
   if (!input.excursionSlug && minimumEnd && input.returnAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.returnAt) && input.returnAt < minimumEnd) {
     return { ok: false, error: dictionaries[locale].hero.tripEndTooEarly };
   }
-  order.stops = schedule.stops.map(({ name, waitMinutes, arrivalAt, departureAt }) => ({ name, waitMinutes, arrivalAt, departureAt }));
-  if (stops.some((stop) => stop.departureAt || stop.arrivalAt)) {
-    order.waitingMinutes = schedule.stops.reduce((sum, stop) => sum + stop.waitMinutes, otherWaiting) || null;
+  order.stops = schedule.stops.map(({ name, waitMinutes, arrivalAt, departureAt, withoutLocation }) => ({
+    name, waitMinutes, arrivalAt, departureAt, withoutLocation,
+  }));
+  if (schedule.backCalculatedLastStop || stops.some((stop) => stop.departureAt || stop.arrivalAt)) {
+    order.waitingMinutes = schedule.stops.reduce((sum, stop) => sum + stop.waitMinutes, schedule.backCalculatedLastStop ? 0 : otherWaiting) || null;
   }
   if (!input.excursionSlug && !input.returnAt && schedule.arrivalAt) {
     order.returnAt = schedule.arrivalAt;
@@ -225,7 +230,8 @@ export async function insertOrder(
   }
 
   const row = staffOrderToRow(order, input);
-  let { error } = await supabase.from(ORDERS_TABLE).insert(row);
+  const insertWithReference = () => supabase.from(ORDERS_TABLE).insert(row).select("reference").single();
+  let { data, error } = await insertWithReference();
   for (let retry = 0; retry < 2 && error && /column|schema cache/i.test(error.message); retry++) {
     if ("request_locale" in row && /request_locale/i.test(error.message)) {
       delete row.request_locale;
@@ -236,16 +242,18 @@ export async function insertOrder(
       break;
     }
     console.warn("[orders] optional metadata columns are missing", error.message);
-    ({ error } = await supabase.from(ORDERS_TABLE).insert(row));
+    ({ data, error } = await insertWithReference());
   }
-  if (error) {
-    console.error("[orders] insert failed", error.message);
+  if (error || !data?.reference) {
+    const message = error?.message ?? "Order reference was not returned.";
+    console.error("[orders] insert failed", message);
     if (order.planDocumentPath) {
       const cleanup = await supabase.storage.from(ORDER_PLANS_BUCKET).remove([order.planDocumentPath]);
       if (cleanup.error) console.error("[orders] plan cleanup failed", cleanup.error.message);
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: message };
   }
+  order.reference = data.reference;
 
   const emailed = await sendNewOrderEmail(order, input);
   if (!emailed.ok) {
