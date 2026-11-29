@@ -25,7 +25,7 @@ export function normalizeStopName(name: string) {
 }
 
 export function isUnlocatedPause(name: string) {
-  return /^(?:(?:čuru|tualetes|atpūtas|kafijas|pusdienu|ēšanas) pauze|pauze|(?:restroom|toilet|bathroom|rest|coffee|lunch) break|break|pause)$/iu
+  return /^(?:(?:čuru|tualetes|atpūtas|kafijas|pusdienu|ēšanas) pauze|pauze|(?:restroom|toilet|bathroom|rest|coffee|lunch) break|break|pause)(?:\s+(?:#\s*|nr\.?\s*)?\d+)?$/iu
     .test(normalizeStopName(name));
 }
 

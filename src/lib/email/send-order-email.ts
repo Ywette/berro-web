@@ -6,6 +6,8 @@ import { formatDuration } from "@/lib/quote";
 import type { QuoteOrderInput } from "@/lib/orders/session-orders";
 import { formatTripDuration, tripDurationDays } from "@/lib/orders/trip-duration";
 import { mapsDirectionsUrl } from "@/lib/places/server";
+import { cleanStoredMapsUrl } from "@/lib/places/maps-url";
+import { isUnlocatedPause } from "@/lib/orders/stops";
 import { turnaroundMapUrl } from "@/lib/places/turnarounds";
 import { formatTravelTypeLabel } from "@/lib/quote-travel-types";
 import type { StaffOrder } from "@/types/dashboard";
@@ -51,19 +53,10 @@ export async function sendNewOrderEmail(order: StaffOrder, input?: QuoteOrderInp
 
   const estimate = order.routeEstimate;
   const duration = estimate && formatDuration(estimate.durationMinutes, "lv");
-  let mapsUrl: string | null = null;
-  if (estimate) {
-    try {
-      const parsed = new URL(estimate.mapsUrl);
-      if (parsed.protocol === "https:" && parsed.hostname === "www.google.com" && parsed.pathname.startsWith("/maps/")) {
-        mapsUrl = parsed.toString();
-      }
-    } catch {
-      // The route summary remains readable if its link is unavailable.
-    }
-  }
+  let mapsUrl = estimate ? cleanStoredMapsUrl(estimate.mapsUrl) : null;
   const destination = order.returnTo || order.destination;
-  const stops = (order.stops ?? []).filter((stop) => !stop.withoutLocation).map((stop) => ({ label: stop.name }));
+  const stops = (order.stops ?? []).filter((stop) => !stop.withoutLocation && !isUnlocatedPause(stop.name))
+    .map((stop) => ({ label: stop.name }));
   if (order.returnTo && order.destination !== "—") stops.push({ label: order.destination });
   if (!mapsUrl && order.origin && order.origin !== "—" && destination && destination !== "—" &&
       (order.origin !== destination || stops.length)) {

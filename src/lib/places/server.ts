@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/i18n/dictionary";
 import { splitRoutePlace } from "@/lib/orders/format-address";
+import { isUnlocatedPause } from "@/lib/orders/stops";
 import { findTightTurnarounds, type RouteStep } from "./turnarounds";
 import { countryName, findCatalogPlace, placeName, searchCatalog } from "./catalog";
 import type { PlaceSuggestion, TripRoute } from "./types";
@@ -109,7 +110,7 @@ export function mapsDirectionsUrl(from: Endpoint, to: Endpoint, stops: Endpoint[
   if (origin.placeId) link.set("origin_place_id", origin.placeId);
   if (destination.placeId) link.set("destination_place_id", destination.placeId);
 
-  const via = stops.map(mapsQuery);
+  const via = stops.filter((stop) => stop.place || !isUnlocatedPause(stop.label ?? "")).map(mapsQuery);
   if (via.length) {
     link.set("waypoints", via.map((point) => point.text).join("|"));
     if (via.every((point) => point.placeId)) {
@@ -204,7 +205,8 @@ async function resolveAddress(endpoint: Endpoint, locale: Locale): Promise<Endpo
   return matches.length === 1 ? { ...endpoint, place: matches[0].id } : endpoint;
 }
 
-export async function computeRoute(from: Endpoint, to: Endpoint, locale: Locale, stops: Endpoint[] = []): Promise<TripRoute | null> {
+export async function computeRoute(from: Endpoint, to: Endpoint, locale: Locale, requestedStops: Endpoint[] = []): Promise<TripRoute | null> {
+  const stops = requestedStops.filter((stop) => stop.place || !isUnlocatedPause(stop.label ?? ""));
   const origin = waypoint(from);
   const destination = waypoint(to);
   const intermediates = stops.map(waypoint).filter((point) => point !== null);

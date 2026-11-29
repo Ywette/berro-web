@@ -24,6 +24,7 @@ import { formatRouteAddress } from "@/lib/orders/format-address";
 import { toggleOrderStatus } from "@/lib/orders/statuses";
 import { formatDateTimeDisplay } from "@/components/landing/datetime-field";
 import { turnaroundMapUrl } from "@/lib/places/turnarounds";
+import { cleanStoredMapsUrl } from "@/lib/places/maps-url";
 
 function AssignmentDropdown({ label, summary, disabled, children }: {
   label: string;
@@ -290,6 +291,7 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
   ];
   const displayOrder = withOrderAssignments(order, selectedAssignments);
   const estimate = order.routeEstimate;
+  const mapsUrl = estimate && cleanStoredMapsUrl(estimate.mapsUrl);
   const duration = order.tripDurationDays ?? tripDurationDays(order.departureOn, order.returnOn);
   const assignedOrders = loaded ? applyAssignmentPatches(mergeOrdersWithSession(orders)) : orders;
   const drivers = employeeChoices("driver", displayOrder, employees, assignedOrders);
@@ -354,8 +356,8 @@ export function OrderWorkspace({ id, initialOrder, userId, vehicles, employees, 
               </li>
             ))}
           </ol>
-          {estimate && (
-            <a href={estimate.mapsUrl} target="_blank" rel="noreferrer" className="text-sm underline">
+          {estimate && mapsUrl && (
+            <a href={mapsUrl} target="_blank" rel="noreferrer" className="text-sm underline">
               Google Maps · {estimate.distanceKm} km{estimate.durationMinutes !== null && ` · ${formatDuration(estimate.durationMinutes, dictionary.locale)}`}
             </a>
           )}
