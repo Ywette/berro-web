@@ -1393,7 +1393,7 @@ export const lv: Dictionary = {
     ],
   },
   about: {
-    title: "Ekskursiju  un transfēru  transports • Ērts • Moders • Kluss",
+    title: "Ekskursiju  un transfēru  transports • Ērts • Moderns • Kluss",
     lead: "",
     paragraphs: [
       "Mēs specializejamies grupu un pricātos pārvadājumos, nodrošinot mūsdienīgu, komfortablu un uzticamu transportu jebkuram gadījumam, gan biznesa braucieniem, gan ģimenes atpūtai.",
