@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: "Autoparks",
 };
 
+const vehicleIdCollator = new Intl.Collator("en", { numeric: true });
+
 export default function AutoparksPage() {
   return (
     <Suspense fallback={<section className="mx-auto max-w-7xl px-5 py-16 lg:py-20" />}>
@@ -25,12 +27,13 @@ async function AutoparksContent() {
     getLocale(),
     listVehicles(),
   ]);
+  const sortedVehicles = vehicles.toSorted((a, b) => vehicleIdCollator.compare(a.id, b.id));
 
   return (
     <section className="mx-auto max-w-7xl px-5 py-16 lg:py-20">
       <p className="max-w-3xl text-sm leading-7 text-mist sm:text-base">{dictionary.autoparks.intro}</p>
 
-      <TransportCatalog vehicles={vehicles} locale={locale} labels={dictionary.autoparks} />
+      <TransportCatalog vehicles={sortedVehicles} locale={locale} labels={dictionary.autoparks} />
     </section>
   );
 }
