@@ -164,6 +164,148 @@ body:has(.staff-theme[data-theme="dark"]) {
   --staff-danger-line: #d78493;
 }
 
+.public-header > div {
+  @apply h-16 max-w-7xl px-5 lg:h-20;
+}
+
+.page-shell {
+  --gutter: max(1.25rem, (100% - 77.5rem) / 2);
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr) var(--gutter);
+  padding-bottom: 5rem;
+  background: var(--night);
+}
+
+.page-shell > :not(.page-hero) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.reading-page > :not(.page-hero) {
+  max-width: 56rem;
+}
+
+.page-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(22rem, 27vw, 32rem);
+  grid-column: 1 / -1;
+  padding: clamp(7rem, 9vw, 11rem) var(--gutter) clamp(3rem, 3vw, 4rem);
+}
+
+.page-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(12 12 14 / 78%), transparent 36%, transparent 54%, var(--night)),
+    linear-gradient(95deg, rgb(12 12 14 / 88%), rgb(12 12 14 / 55%) 44%, transparent 78%);
+}
+
+.page-hero > div {
+  min-width: 0;
+}
+
+.page-title {
+  max-width: 12ch;
+  font: 400 clamp(2.6rem, 5.2vw, 5.75rem)/1.02 var(--font-app);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.page-title.compact {
+  max-width: 24ch;
+  font-size: clamp(2.2rem, 4vw, 4rem);
+  white-space: pre-line;
+}
+
+.page-hero .page-title:not(:first-child) {
+  margin-top: 1rem;
+}
+
+.public-header ~ main:not(:has(.page-shell, #book)) {
+  padding-top: 5rem;
+  background: linear-gradient(#0c0c0e80, var(--night) 32rem),
+    url("/hero/night-coach.jpg") center top / 100% auto no-repeat;
+}
+
+@media (max-width: 640px) {
+  .page-hero::after {
+    background: linear-gradient(#0c0c0eb8, #0c0c0e85 44%, var(--night));
+  }
+}
+
+.collage-tile::before,
+.collage-tile::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: black;
+  box-shadow: 0 0 3px rgb(0 0 0 / 80%);
+}
+
+.collage-tile:nth-child(n + 3)::after {
+  content: "";
+  height: 2px;
+  top: -1px;
+}
+
+.collage-tile:nth-child(even)::before {
+  content: "";
+  width: 2px;
+  left: -1px;
+}
+
+.excursion-detail > .page-hero {
+  min-height: clamp(26rem, 38vw, 42rem);
+  padding-bottom: 5rem;
+}
+
+@keyframes excursion-progress {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .excursion-progress {
+    animation: excursion-progress 6s linear forwards;
+  }
+}
+
+.excursion-detail > .page-hero > img {
+  object-position: center 55%;
+}
+
+.excursion-detail > .page-hero::after {
+  background:
+    linear-gradient(to bottom, rgb(12 12 14 / 76%), transparent 32%, transparent 94%, var(--night)),
+    linear-gradient(to right, rgb(12 12 14 / 65%), transparent 75%);
+}
+
+.excursion-detail .page-hero > div {
+  text-shadow: 0 2px 8px rgb(0 0 0 / 80%);
+}
+
+.excursion-detail > :not(.page-hero) {
+  width: 100%;
+  justify-self: center;
+}
+
+.public-header .site-brand-dark {
+  @apply lg:h-11;
+}
+
+.public-header button[aria-haspopup] {
+  @apply border-0 text-base font-normal text-white/80;
+}
+
+.public-header button[aria-haspopup] svg {
+  display: none;
+}
+
 .staff-brand-light {
   display: none;
 }

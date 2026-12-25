@@ -2,11 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 import type { FleetPhotoDraft } from "@/components/staff/fleet-photo-manager";
-import {
-  EXCURSION_COLLAGE_PHOTO_COUNT,
-  excursionLogoSrc,
-  type ExcursionLogoVariant,
-} from "@/lib/content/managed-excursion";
+import { EXCURSION_COLLAGE_PHOTO_COUNT } from "@/lib/content/managed-excursion";
+import { ExcursionCollage } from "@/components/excursions/excursion-collage";
 import { prepareExcursionPhoto } from "@/lib/excursions/prepare-photo";
 
 export type ExcursionCollagePhotoLabels = {
@@ -25,7 +22,6 @@ export type ExcursionCollagePhotoLabels = {
 
 type ExcursionCollagePhotosProps = {
   photos: FleetPhotoDraft[];
-  logoVariant: ExcursionLogoVariant;
   onPhotosChange: (photos: FleetPhotoDraft[]) => void;
   labels: ExcursionCollagePhotoLabels;
 };
@@ -83,7 +79,6 @@ function ArrowButton({
 
 export function ExcursionCollagePhotos({
   photos,
-  logoVariant,
   onPhotosChange,
   labels,
 }: ExcursionCollagePhotosProps) {
@@ -93,12 +88,6 @@ export function ExcursionCollagePhotos({
   const [processing, setProcessing] = useState(false);
   const [targetSlot, setTargetSlot] = useState<number | null>(null);
   const canUploadMore = photos.length < EXCURSION_COLLAGE_PHOTO_COUNT;
-  const logoSrc = excursionLogoSrc[logoVariant];
-  const plateClass =
-    logoVariant === "white"
-      ? "bg-white shadow-[0_12px_28px_-10px_rgba(0,0,0,0.45)]"
-      : "bg-black shadow-[0_12px_28px_-10px_rgba(0,0,0,0.65)]";
-
   const slots: Array<FleetPhotoDraft | null> = Array.from(
     { length: EXCURSION_COLLAGE_PHOTO_COUNT },
     (_, index) => photos[index] ?? null,
@@ -221,7 +210,13 @@ export function ExcursionCollagePhotos({
       </div>
 
       <div>
-        <p className="mb-2 text-[11px] text-mist">{labels.preview}</p>
+        {photos.length > 0 && (
+          <div className="mb-3">
+            <p className="mb-2 text-[11px] text-mist">{labels.preview}</p>
+            <ExcursionCollage images={photos.map((photo) => photo.preview)} alt={labels.preview}
+              className="aspect-video rounded-xl" unoptimized />
+          </div>
+        )}
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-line">
           <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-0.5 bg-night">
             {slots.map((photo, index) => {
@@ -308,14 +303,7 @@ export function ExcursionCollagePhotos({
             })}
           </div>
 
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3">
-            <div
-              className={`flex w-[42%] max-w-[9.5rem] flex-col items-center rounded-xl px-2.5 py-2 sm:rounded-2xl sm:px-3 sm:py-2.5 ${plateClass}`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- staff preview */}
-              <img src={logoSrc} alt="Berro Travel" className="h-auto w-full object-contain" />
-            </div>
-          </div>
+
         </div>
       </div>
     </div>

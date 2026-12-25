@@ -35,6 +35,7 @@ export const en = {
   },
   footer: {
     tagline: "Luxury ground transport.",
+    privacyPolicy: "Privacy policy",
   },
   hero: {
     scenes: "Scenes",
@@ -93,6 +94,13 @@ export const en = {
     contactSubmitting: "Sending…",
     contactSubmitError: "Could not save the request. Please try again.",
     contactClose: "Close",
+    privacyConsentPrefix: "I have read the ",
+    privacyConsentLink: "privacy policy",
+    privacyConsentSuffix: " and agree to my data being processed to handle this request.",
+    privacyConsentError: "Please confirm that you agree to the privacy policy.",
+    marketingConsent: "I would like to receive newsletters and special offers from Berro Travel by email. I can unsubscribe at any time.",
+    marketingConsentGiven: "Agrees to receive newsletters and offers",
+    marketingEmailRequired: "Enter your email to receive newsletters and offers.",
     requestSentTitle: "Thank you",
     requestSentBody:
       "Thank you for your request. Travel agent will come back to you!",
@@ -437,9 +445,9 @@ export const en = {
   },
   excursions: {
     kicker: "Excursions",
-    title: "Travel with Berro",
+    title: "Excursions in Europe",
     intro:
-      "Ready-made coach routes with a driver who knows the road. Each one can be shortened, extended, or paired with a guide.",
+      "Comfortable, safe and inspiring trips with BERRO Travel.",
     days: (count: number) => (count === 1 ? "1 day" : `${count} days`),
     route: "Route",
     requestQuote: "Request a quote",
@@ -518,8 +526,6 @@ export const en = {
     messageError: "Message should be between 10 and 2000 characters (including spaces).",
     emailSubject: "Berro Travel website message from",
     newsletterTitle: "Subscribe to Berrotravel news",
-    newsletterBody: "Choose the topics you care about and leave your email.",
-    newsletterInterest: "I am interested in",
     newsletterTopics: {
       destinations: "New destinations",
       openExcursions: "Open excursion bookings",
@@ -528,14 +534,12 @@ export const en = {
     newsletterSubmit: "Subscribe",
     newsletterSubmitting: "Subscribing…",
     newsletterSent: "You are subscribed. We will send news to this email.",
-    newsletterTopicError: "Choose at least one topic.",
     formTitle: "Write to us",
     emailChooser: {
       openWith: "Open with",
       gmail: "Gmail",
       outlook: "Outlook",
       yahoo: "Yahoo Mail",
-      defaultApp: "Default mail app",
       copy: "Copy email",
       copied: "Copied",
     },
@@ -1010,6 +1014,7 @@ export const lv: Dictionary = {
   },
   footer: {
     tagline: "Luksusa pasažieru pārvadājumi.",
+    privacyPolicy: "Privātuma politika",
   },
   hero: {
     scenes: "Ainas",
@@ -1068,6 +1073,13 @@ export const lv: Dictionary = {
     contactSubmitting: "Sūta…",
     contactSubmitError: "Neizdevās saglabāt pieprasījumu. Mēģiniet vēlreiz.",
     contactClose: "Aizvērt",
+    privacyConsentPrefix: "Esmu iepazinies(-usies) ar ",
+    privacyConsentLink: "privātuma politiku",
+    privacyConsentSuffix: " un piekrītu savu datu apstrādei šī pieprasījuma izskatīšanai.",
+    privacyConsentError: "Lūdzu, apstipriniet, ka piekrītat privātuma politikai.",
+    marketingConsent: "Vēlos saņemt Berro Travel jaunumus un īpašos piedāvājumus pa e-pastu. Varu jebkurā laikā atteikties.",
+    marketingConsentGiven: "Piekrīt saņemt jaunumus un piedāvājumus",
+    marketingEmailRequired: "Lai saņemtu jaunumus un piedāvājumus, ievadiet e-pastu.",
     requestSentTitle: "Paldies",
     requestSentBody:
       "Paldies par Jūsu pieprasījumu. Ceļojumu aģents sazināsies ar Jums!",
@@ -1393,7 +1405,7 @@ export const lv: Dictionary = {
     ],
   },
   about: {
-    title: "Ekskursiju  un transfēru  transports • Ērts • Moderns • Kluss",
+    title: "Ekskursiju un transfēru transports\nĒrts • Moderns • Kluss",
     lead: "",
     paragraphs: [
       "Mēs specializejamies grupu un pricātos pārvadājumos, nodrošinot mūsdienīgu, komfortablu un uzticamu transportu jebkuram gadījumam, gan biznesa braucieniem, gan ģimenes atpūtai.",
@@ -1411,14 +1423,14 @@ export const lv: Dictionary = {
   },
   excursions: {
     kicker: "Ekskursijas",
-    title: "Ceļo ar Berro",
+    title: "Ekskursijas Eiropā",
     intro:
-      "Gatavi autobusa maršruti ar šoferi, kurš pazīst ceļu. Katru var saīsināt, pagarināt vai papildināt ar gidu.",
+      "Ērti, droši un iedvesmojoši ceļojumi ar BERRO Travel.",
     days: (count) => (count === 1 ? "1 diena" : `${count} dienas`),
     route: "Maršruts",
     requestQuote: "Pieprasīt cenu",
     details: "Sīkāk",
-    more: "Vairāk",
+    more: "Ekskursijas apraksts",
     back: "Visas ekskursijas",
     fromPrice: (price) => `No ${price} personai`,
     included: "Cenā iekļauts",
@@ -1492,8 +1504,6 @@ export const lv: Dictionary = {
     messageError: "Ziņai jābūt no 10 līdz 2000 rakstzīmēm (ieskaitot atstarpes).",
     emailSubject: "Berro Travel ziņa no vietnes, sūtītājs",
     newsletterTitle: "Pierakstīties Berrotravel jaunumiem",
-    newsletterBody: "Izvēlieties tēmas un atstājiet e-pastu.",
-    newsletterInterest: "Mani interesē",
     newsletterTopics: {
       destinations: "Jauni galamērķi",
       openExcursions: "Atvērtas pieteikšanās ekskursijām",
@@ -1502,14 +1512,12 @@ export const lv: Dictionary = {
     newsletterSubmit: "Pierakstīties",
     newsletterSubmitting: "Pieraksta…",
     newsletterSent: "Pierakstīšanās saglabāta. Jaunumus sūtīsim uz šo e-pastu.",
-    newsletterTopicError: "Izvēlieties vismaz vienu tēmu.",
     formTitle: "Rakstiet mums",
     emailChooser: {
       openWith: "Atvērt ar",
       gmail: "Gmail",
       outlook: "Outlook",
       yahoo: "Yahoo Mail",
-      defaultApp: "Noklusējuma pasta programma",
       copy: "Kopēt e-pastu",
       copied: "Nokopēts",
     },

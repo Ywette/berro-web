@@ -1,3 +1,4 @@
+import { PageHero } from "@/components/layout/page-hero";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { TransportCatalog } from "@/components/autoparks/transport-catalog";
@@ -30,8 +31,8 @@ async function AutoparksContent() {
   const sortedVehicles = vehicles.toSorted((a, b) => vehicleIdCollator.compare(a.id, b.id));
 
   return (
-    <section className="mx-auto max-w-7xl px-5 py-16 lg:py-20">
-      <p className="max-w-3xl text-sm leading-7 text-mist sm:text-base">{dictionary.autoparks.intro}</p>
+    <section className="page-shell">
+      <PageHero image="/hero/night-coach.jpg" title={dictionary.autoparks.title} intro={dictionary.autoparks.intro} />
 
       <TransportCatalog vehicles={sortedVehicles} locale={locale} labels={dictionary.autoparks} />
     </section>

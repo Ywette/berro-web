@@ -12,6 +12,7 @@ export async function SiteFooter() {
     { href: "/about", label: dictionary.nav.about },
     { href: "/blog", label: dictionary.nav.blog },
     { href: "/contact", label: dictionary.nav.contact },
+    { href: "/privacy", label: dictionary.footer.privacyPolicy },
   ] as const;
   const staffLinks = [
     { href: "/staff/calendar", label: dictionary.staffDashboard.calendar },

@@ -125,6 +125,7 @@ export function staffOrderToRow(order: StaffOrder, input: QuoteOrderInput) {
     heard_about: order.heardAbout,
     heard_about_detail: order.heardAboutDetail,
     ...(order.waterRequested ? { water_requested: true } : {}),
+    ...(order.marketingConsent ? { marketing_consent: true } : {}),
     ...(order.requestNotes ? { request_notes: order.requestNotes } : {}),
     travel_type: order.travelType,
     travel_type_detail: order.travelTypeDetail,
@@ -210,10 +211,11 @@ export async function insertOrder(
   if (!input.excursionSlug && minimumEnd && input.returnAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.returnAt) && input.returnAt < minimumEnd) {
     return { ok: false, error: dictionaries[locale].hero.tripEndTooEarly };
   }
-  order.stops = schedule.stops.map(({ name, waitMinutes, arrivalAt, departureAt, withoutLocation }) => ({
+  // Excursion stops keep only what was written: no calculated times or waiting.
+  order.stops = (input.excursionSlug ? stops : schedule.stops).map(({ name, waitMinutes, arrivalAt, departureAt, withoutLocation }) => ({
     name, waitMinutes, arrivalAt, departureAt, withoutLocation,
   }));
-  if (schedule.backCalculatedLastStop || stops.some((stop) => stop.departureAt || stop.arrivalAt)) {
+  if (!input.excursionSlug && (schedule.backCalculatedLastStop || stops.some((stop) => stop.departureAt || stop.arrivalAt))) {
     order.waitingMinutes = schedule.stops.reduce((sum, stop) => sum + stop.waitMinutes, schedule.backCalculatedLastStop ? 0 : otherWaiting) || null;
   }
   if (!input.excursionSlug && !input.returnAt && schedule.arrivalAt) {

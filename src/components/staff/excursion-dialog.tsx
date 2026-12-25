@@ -73,7 +73,7 @@ const initialState: ExcursionActionState = {};
 
 function photosFromExcursion(excursion: ManagedExcursion | null): FleetPhotoDraft[] {
   if (!excursion?.images.length) return [];
-  return excursion.images.map((src, index) => ({
+  return [...new Set(excursion.images)].map((src, index) => ({
     id: `existing-${index}-${src}`,
     preview: src,
     src,
@@ -504,7 +504,6 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
 
           <ExcursionCollagePhotos
             photos={photos}
-            logoVariant={logoVariant}
             onPhotosChange={setPhotos}
             labels={labels}
           />

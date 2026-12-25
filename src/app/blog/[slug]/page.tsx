@@ -1,6 +1,6 @@
+import { PageHero } from "@/components/layout/page-hero";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { blogPosts, findPost, type BlogBlock } from "@/lib/content/blog";
@@ -38,26 +38,15 @@ async function BlogPost({ params }: { params: PageProps<"/blog/[slug]">["params"
   const title = pickLocalized(post.title, locale);
 
   return (
-    <article className="mx-auto max-w-3xl px-5 py-12">
-      <Link href="/blog" className="text-sm text-mist hover:text-white">
-        ← {dictionary.blog.back}
-      </Link>
-      <time dateTime={post.date} className="mt-6 block text-xs text-mist">
-        {formatPostDate(post.date, locale)}
-      </time>
-      <h1 className="mt-2 font-serif text-4xl leading-tight tracking-wide sm:text-5xl">
-        {title}
-      </h1>
-      <div className="relative mt-8 h-72 overflow-hidden rounded-2xl">
-        <Image
-          src={post.image}
-          alt={title}
-          fill
-          priority
-          sizes="(min-width: 768px) 768px, 100vw"
-          className="object-cover"
-        />
-      </div>
+    <article className="page-shell reading-page">
+      <PageHero image={post.image} title={title} compact>
+        <Link href="/blog" className="text-sm text-mist hover:text-white">
+          ← {dictionary.blog.back}
+        </Link>
+        <time dateTime={post.date} className="mt-6 block text-xs text-mist">
+          {formatPostDate(post.date, locale)}
+        </time>
+      </PageHero>
       <div className="mt-8 grid gap-5 text-base leading-8 text-ivory/90">
         {pickLocalized(post.body, locale).map((block, index) => (
           <PostBlock key={index} block={block} />

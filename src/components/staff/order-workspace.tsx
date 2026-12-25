@@ -373,6 +373,9 @@ export function OrderWorkspace({ id, initialOrder, vehicles, employees, orders, 
             {dictionary.hero.waterPriceLabel}: {formatWaterPrice(order.passengerCount, dictionary.locale)}
           </p>
         )}
+        {order.marketingConsent && (
+          <p className="text-sm">{dictionary.hero.marketingConsentGiven}</p>
+        )}
         {order.requestNotes && (
           <div>
             <p className="text-sm text-mist">{dictionary.hero.requestNotes}</p>

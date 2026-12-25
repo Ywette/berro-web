@@ -30,7 +30,7 @@ export function SloganHero({ children }: { children: ReactNode }) {
   return (
     <section
       id="book"
-      className="relative flex min-h-[calc(100svh-var(--site-header-height))] scroll-mt-[var(--site-header-height)] overflow-x-clip"
+      className="relative flex min-h-svh overflow-x-clip pt-16 lg:pt-20"
     >
       <div className="absolute inset-0" aria-hidden="true">
         {SLIDES.map((slide, slideIndex) => (
@@ -50,12 +50,13 @@ export function SloganHero({ children }: { children: ReactNode }) {
           />
         ))}
         <div className="absolute inset-0 bg-[linear-gradient(105deg,rgba(8,8,10,0.88)_0%,rgba(8,8,10,0.58)_40%,rgba(8,8,10,0.32)_70%,rgba(8,8,10,0.55)_100%)]" />
+        <div className="absolute inset-x-0 top-0 h-36 bg-linear-to-b from-night/65 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-night via-night/50 to-transparent lg:h-28" />
       </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-5 px-0 py-6 sm:gap-6 sm:px-6 lg:py-8">
-        <div className="max-w-xl px-4 sm:px-0">
-          <h1 className="font-serif text-3xl leading-[1.1] tracking-wide text-ivory sm:text-4xl lg:text-[2.65rem] xl:text-[3rem]">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-5 px-0 py-6 sm:gap-6 sm:px-5 lg:py-8">
+        <div className="max-w-xl px-5 sm:px-0">
+          <h1 className="font-sans text-4xl leading-[1.05] text-ivory sm:text-5xl lg:text-6xl">
             {dictionary.hero.headline}
           </h1>
           <p className="mt-3 max-w-md text-sm leading-6 text-ivory/78 sm:mt-4 sm:leading-7">

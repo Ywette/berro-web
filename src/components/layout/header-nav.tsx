@@ -2,7 +2,7 @@
 
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { NavLinks } from "@/components/layout/nav-links";
 import { StaffNav } from "@/components/staff/staff-nav";
@@ -17,12 +17,30 @@ export function isStaffPath(pathname: string) {
   );
 }
 
+function subscribeScroll(update: () => void) {
+  window.addEventListener("scroll", update, { passive: true });
+  return () => window.removeEventListener("scroll", update);
+}
+
+export function HeaderFrame({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const scrolled = useSyncExternalStore(subscribeScroll, () => window.scrollY > 24, () => false);
+  const staff = isStaffPath(pathname);
+  return (
+    <header
+      className={`sticky top-0 z-30 transition-colors ${staff ? "border-b border-chrome-line" : "public-header -mb-16 lg:-mb-20"} ${!staff && !scrolled ? "bg-transparent" : "bg-night/95 backdrop-blur-md"}`}
+    >
+      {children}
+    </header>
+  );
+}
+
 export function HeaderQuoteLink({ label }: { label: string }) {
   const pathname = usePathname();
   if (isStaffPath(pathname)) return null;
 
   return (
-    <Link href="/#book" className="order-button hidden sm:inline-flex sm:px-3.5 sm:py-1.5 sm:text-sm">
+    <Link href="/#book" className="hidden whitespace-nowrap rounded-sm border border-white/35 px-5 py-2.5 font-medium text-white transition-colors hover:bg-white/10 sm:inline-flex">
       {label}
     </Link>
   );
@@ -48,7 +66,7 @@ export function HeaderNav({
   }
 
   return (
-    <nav className="flex items-center gap-6 text-sm text-ivory/85" aria-label="Primary">
+    <nav className="flex items-center gap-5 whitespace-nowrap text-white xl:gap-9" aria-label="Primary">
       <NavLinks links={publicLinks} />
     </nav>
   );

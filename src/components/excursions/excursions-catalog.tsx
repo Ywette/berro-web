@@ -10,10 +10,6 @@ import {
   excursionRegions,
   type ExcursionRegion,
 } from "@/lib/content/excursions";
-import {
-  excursionLogoPlateFromIndex,
-  type ExcursionLogoVariant,
-} from "@/lib/content/managed-excursion";
 import { intlLocales, type Locale } from "@/lib/i18n/locale";
 
 export type ExcursionCardData = {
@@ -24,7 +20,6 @@ export type ExcursionCardData = {
   duration: string;
   cta: string;
   images: string[];
-  logoVariant: ExcursionLogoVariant;
   regions?: ExcursionRegion[];
   isActive: boolean;
   plannedDate?: string;
@@ -76,7 +71,7 @@ function FilterDropdown({ group, label, calendar, selection, children }: {
   }, []);
 
   return (
-    <div className="relative z-10 min-w-0 max-w-xs flex-1 basis-44 has-[details[open]]:z-20">
+    <div className="relative z-10 min-w-0 flex-1 basis-44 sm:first:flex-[2] has-[details[open]]:z-20">
       <details
         ref={dropdownRef}
         name={group}
@@ -88,7 +83,7 @@ function FilterDropdown({ group, label, calendar, selection, children }: {
           }
         }}
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-white/20 bg-[#141418] px-4 py-3 text-sm font-semibold text-ivory hover:border-white/40 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-sm border border-white/35 bg-card px-4 py-4 text-base font-medium text-ivory hover:border-white/40 [&::-webkit-details-marker]:hidden">
           {label}
           <svg viewBox="0 0 16 16" className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true">
             <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -202,7 +197,7 @@ export function ExcursionsCatalog({
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+      <div className="flex max-w-3xl flex-wrap items-start gap-x-3 gap-y-2">
         <CatalogFilter
           group={filterGroup}
           label={filterLabel}
@@ -255,7 +250,7 @@ export function ExcursionsCatalog({
               key={excursion.slug}
               className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418] transition-colors hover:border-champagne/60"
             >
-              <div className="grid h-full flex-1 sm:grid-cols-[minmax(0,1.15fr)_minmax(9rem,0.85fr)]">
+              <div className="grid h-full flex-1 md:grid-cols-[minmax(0,1.15fr)_minmax(9rem,0.85fr)]">
                 <div className="flex h-full min-h-0 flex-col px-6 py-7 sm:px-7 sm:py-8">
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="min-w-0 text-lg font-medium tracking-wide text-ivory sm:text-xl">
@@ -301,14 +296,13 @@ export function ExcursionsCatalog({
 
                 <div
                   aria-hidden="true"
-                  className="relative min-h-44 overflow-hidden sm:h-full sm:min-h-0"
+                  className="relative h-56 overflow-hidden md:h-auto md:min-h-80"
                 >
                   <ExcursionCollage
                     images={excursion.images}
-                    logoVariant={excursionLogoPlateFromIndex(index)}
                     alt=""
                     className="absolute inset-0 h-full w-full"
-                    sizes="(min-width: 1024px) 28vw, (min-width: 640px) 35vw, 90vw"
+                    sizes="(min-width: 1280px) 527px, (min-width: 768px) 43vw, 100vw"
                   />
                 </div>
               </div>

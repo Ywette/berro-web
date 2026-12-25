@@ -19,6 +19,7 @@ export type QuoteOrderInput = {
   heardAbout?: string;
   heardAboutDetail?: string;
   waterRequested?: string;
+  marketingConsent?: string;
   requestNotes?: string;
   travelType?: string;
   travelTypeDetail?: string;
@@ -137,6 +138,7 @@ export function orderFromQuoteInput(input: QuoteOrderInput): StaffOrder {
     heardAbout: input.heardAbout?.trim() || null,
     heardAboutDetail: input.heardAboutDetail?.trim() || null,
     waterRequested: input.waterRequested === "true",
+    marketingConsent: input.marketingConsent === "true",
     requestNotes: input.requestNotes?.trim() || null,
     travelType: input.travelType?.trim() || null,
     travelTypeDetail: input.travelTypeDetail?.trim() || null,

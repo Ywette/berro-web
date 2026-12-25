@@ -1,3 +1,5 @@
+import { PageHero } from "@/components/layout/page-hero";
+import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
@@ -30,16 +32,14 @@ async function ExcursionsCatalogSection() {
 
   const locale = dictionary.locale;
   const items: ExcursionCardData[] = managed.map((excursion) => {
-    const days = excursion.durationDays;
     return {
       slug: excursion.slug,
       href: `/excursions/${excursion.slug}`,
       title: pickLocalizedText(excursion.title, locale),
       route: pickLocalizedText(excursion.route, locale),
-      duration: days == null ? dictionary.excursions.durationUnset : dictionary.excursions.days(days),
+      duration: formatExcursionDuration(excursion, dictionary),
       cta: dictionary.excursions.more,
       images: excursion.images,
-      logoVariant: excursion.logoVariant,
       regions: excursion.regions,
       isActive: excursion.isActive,
       plannedDate: excursion.plannedDate || undefined,
@@ -51,7 +51,8 @@ async function ExcursionsCatalogSection() {
   });
 
   return (
-    <section className="mx-auto max-w-7xl px-5 py-12 md:py-14">
+    <section className="page-shell">
+      <PageHero image="/hero/mountains.jpg" title={dictionary.excursions.title} intro={dictionary.excursions.intro} />
       <ExcursionsCatalog
         items={items}
         filterLabel={dictionary.excursions.filterLabel}

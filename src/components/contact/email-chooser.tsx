@@ -63,12 +63,6 @@ export function EmailChooser({ email, label }: EmailChooserProps) {
       href: `https://compose.mail.yahoo.com/?to=${encoded}`,
       external: true,
     },
-    {
-      id: "default",
-      label: emailChooser.defaultApp,
-      href: `mailto:${email}`,
-      external: false,
-    },
   ] as const;
 
   async function copyEmail() {

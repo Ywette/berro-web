@@ -20,15 +20,19 @@ export function orderEmailRoutePoints(order: StaffOrder) {
 }
 
 export function orderEmailSchedule(order: StaffOrder) {
+  // Ready excursions show only the times that are known, and no waiting.
+  const excursion = Boolean(order.excursionSlug);
   function time(label: string, value: string | null | undefined) {
-    return `${label}: ${value ? formatDate(value) + (value.includes("T") ? ` ${value.slice(11, 16)}` : "") : "nav norādīts"}`;
+    if (!value) return excursion ? "" : `${label}: nav norādīts`;
+    return `${label}: ${formatDate(value)}${value.includes("T") ? ` ${value.slice(11, 16)}` : ""}`;
   }
 
   const points = [
     { name: order.origin, details: [time("Izbraukšana", order.departureAt || order.departureOn)] },
     ...(order.stops ?? []).map((stop) => ({
       name: stop.name,
-      details: stop.withoutLocation ? [`Gaidīšana: ${formatDuration(stop.waitMinutes, "lv")}`] : [
+      details: excursion ? [time("Ierašanās", stop.arrivalAt), time("Izbraukšana", stop.departureAt)]
+        : stop.withoutLocation ? [`Gaidīšana: ${formatDuration(stop.waitMinutes, "lv")}`] : [
         time("Ierašanās", stop.arrivalAt),
         Boolean(stop.arrivalAt) === Boolean(stop.departureAt)
           ? `Gaidīšana: ${formatDuration(stop.waitMinutes, "lv")}` : "Gaidīšana: jāaprēķina",
@@ -41,7 +45,7 @@ export function orderEmailSchedule(order: StaffOrder) {
     name: order.returnTo, details: [time("Galamērķa ierašanās", order.returnAt || order.returnOn)],
   });
   return points.filter(({ name }) => name && name !== "—")
-    .map(({ name, details }) => [formatEmailPlace(name), ...details].join("\n"));
+    .map(({ name, details }) => [formatEmailPlace(name), ...details.filter(Boolean)].join("\n"));
 }
 
 export function orderEmailRouteTimeline(routePoints: string[]) {

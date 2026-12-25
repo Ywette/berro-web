@@ -50,6 +50,11 @@ import type { QuoteTravelType } from "@/lib/quote-travel-types";
 
 import { PlaceField } from "@/components/landing/place-field";
 
+// The "Plāns" (travel plan) button and popup are hidden for now; set to true to show them again.
+const PLAN_POPUP_ENABLED = false;
+// Document upload inside the travel-plan popup is hidden; set to true to show it again.
+const PLAN_DOCUMENT_UPLOAD_ENABLED = false;
+
 type ServiceId = "bus" | "minibus" | "transfer";
 
 type HeroStop = {
@@ -502,6 +507,7 @@ export function HeroBooking({
       heardAbout: contact.heardAbout,
       heardAboutDetail: contact.heardAboutDetail,
       waterRequested: contact.waterRequested ? "true" : undefined,
+      marketingConsent: contact.marketingConsent ? "true" : undefined,
       requestNotes: contact.requestNotes,
       travelType: isExcursionOrder ? "agencyTourism" : travelType || undefined,
       travelTypeDetail:
@@ -695,9 +701,15 @@ export function HeroBooking({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-1.5 sm:grid-cols-[5.75rem_auto_minmax(0,1.25fr)] sm:gap-2.5">
+              <div className={`grid items-stretch gap-1.5 sm:gap-2.5 ${
+                PLAN_POPUP_ENABLED
+                  ? "grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[5.75rem_auto_minmax(0,1.25fr)]"
+                  : "grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1.25fr)]"
+              }`}>
                 <div
-                  className="relative col-start-1 row-start-1 grid min-h-10 w-full grid-cols-2 rounded-full border border-white/18 bg-white/5 p-0.5 sm:col-start-2 sm:w-max sm:min-w-[17.5rem]"
+                  className={`relative col-start-1 row-start-1 grid min-h-10 w-full grid-cols-2 rounded-full border border-white/18 bg-white/5 p-0.5 sm:w-max sm:min-w-[17.5rem] ${
+                    PLAN_POPUP_ENABLED ? "sm:col-start-2" : "sm:col-start-1"
+                  }`}
                   role="radiogroup"
                   aria-label={dictionary.hero.tripModeLabel}
                 >
@@ -768,6 +780,7 @@ export function HeroBooking({
                   })}
                 </div>
 
+                {PLAN_POPUP_ENABLED && (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -781,9 +794,10 @@ export function HeroBooking({
                     <path d="m4 6 4 4 4-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
                   </svg>
                 </button>
+                )}
 
                 <PassengerField
-                  className="col-start-3 row-start-1 min-w-0 w-full"
+                  className={`row-start-1 min-w-0 w-full ${PLAN_POPUP_ENABLED ? "col-start-3" : "col-start-2"}`}
                   value={draft.passengers}
                   invalid={invalid.has("passengers")}
                   maxTotal={BUS_MAX_PASSENGERS}
@@ -1157,7 +1171,7 @@ export function HeroBooking({
         </button>
       </form>
 
-      {!isExcursionOrder && (
+      {PLAN_POPUP_ENABLED && !isExcursionOrder && (
         <dialog
           ref={planDialogRef}
           id={planDialogId}
@@ -1179,6 +1193,7 @@ export function HeroBooking({
                 <span aria-hidden="true">×</span>
               </button>
             </div>
+            {PLAN_DOCUMENT_UPLOAD_ENABLED && (
             <div className="grid gap-2">
               <button
                 type="button"
@@ -1207,8 +1222,9 @@ export function HeroBooking({
                   </button>
                 </div>
               )}
-              {planError && <p role="alert" className="text-xs text-red-300">{planError}</p>}
             </div>
+            )}
+            {planError && <p role="alert" className="text-xs text-red-300">{planError}</p>}
             <label className="grid gap-1.5 text-sm text-ivory/85">
               {dictionary.hero.planDescription}
               <textarea

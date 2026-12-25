@@ -40,7 +40,7 @@ export function OrderRouteTimeline({ order, dictionary }: { order: StaffOrder; d
                 <div className="relative flex flex-wrap items-baseline gap-x-2 text-sm">
                   <span aria-hidden="true" className={`${marker} top-1.5 size-2.5 rounded-full border border-champagne`} />
                   <span className="font-medium">{index + 1}. {name}</span>
-                  <span className="text-mist">{formatDuration(point.waitMinutes, dictionary.locale)}</span>
+                  {point.waitMinutes > 0 && <span className="text-mist">{formatDuration(point.waitMinutes, dictionary.locale)}</span>}
                 </div>
               ) : (
                 <>

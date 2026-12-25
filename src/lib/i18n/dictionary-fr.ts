@@ -25,6 +25,7 @@ export const fr: Dictionary = {
   },
   footer: {
     tagline: "Transport terrestre de luxe.",
+    privacyPolicy: "Politique de confidentialité",
   },
   hero: {
     scenes: "Scènes",
@@ -83,6 +84,13 @@ export const fr: Dictionary = {
     contactSubmitting: "Envoi…",
     contactSubmitError: "Impossible d'enregistrer la demande. Réessayez.",
     contactClose: "Fermer",
+    privacyConsentPrefix: "J'ai lu la ",
+    privacyConsentLink: "politique de confidentialité",
+    privacyConsentSuffix: " et j'accepte que mes données soient traitées pour cette demande.",
+    privacyConsentError: "Veuillez confirmer que vous acceptez la politique de confidentialité.",
+    marketingConsent: "Je souhaite recevoir les actualités et offres spéciales de Berro Travel par e-mail. Je peux me désinscrire à tout moment.",
+    marketingConsentGiven: "Accepte de recevoir les actualités et offres",
+    marketingEmailRequired: "Saisissez votre e-mail pour recevoir les actualités et offres.",
     requestSentTitle: "Merci",
     requestSentBody:
       "Merci pour votre demande. Un agent de voyage vous recontactera !",
@@ -427,9 +435,9 @@ export const fr: Dictionary = {
   },
   excursions: {
     kicker: "Excursions",
-    title: "Voyager avec Berro",
+    title: "Excursions en Europe",
     intro:
-      "Circuits d'autocar prêts à l'emploi avec un chauffeur qui connaît la route. Chaque parcours peut être raccourci, prolongé ou accompagné d'un guide.",
+      "Des voyages confortables, sûrs et inspirants avec BERRO Travel.",
     days: (count: number) => (count === 1 ? "1 jour" : `${count} jours`),
     route: "Itinéraire",
     requestQuote: "Demander un devis",
@@ -508,8 +516,6 @@ export const fr: Dictionary = {
     messageError: "Le message doit contenir entre 10 et 2000 caractères (espaces inclus).",
     emailSubject: "Message Berro Travel depuis le site, de",
     newsletterTitle: "S'abonner aux actualités Berrotravel",
-    newsletterBody: "Choisissez vos thèmes et laissez votre e-mail.",
-    newsletterInterest: "Je suis intéressé par",
     newsletterTopics: {
       destinations: "Nouvelles destinations",
       openExcursions: "Inscriptions ouvertes aux excursions",
@@ -518,14 +524,12 @@ export const fr: Dictionary = {
     newsletterSubmit: "S'abonner",
     newsletterSubmitting: "Abonnement…",
     newsletterSent: "Vous êtes abonné. Nous enverrons les actualités à cet e-mail.",
-    newsletterTopicError: "Choisissez au moins un thème.",
     formTitle: "Écrivez-nous",
     emailChooser: {
       openWith: "Ouvrir avec",
       gmail: "Gmail",
       outlook: "Outlook",
       yahoo: "Yahoo Mail",
-      defaultApp: "Application mail par défaut",
       copy: "Copier l'e-mail",
       copied: "Copié",
     },

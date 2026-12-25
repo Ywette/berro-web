@@ -25,6 +25,7 @@ export type OfferContactSubmit = {
   heardAbout?: QuoteHeardAboutSource;
   heardAboutDetail?: string;
   waterRequested: boolean;
+  marketingConsent?: boolean;
   requestNotes?: string;
 };
 
@@ -43,7 +44,9 @@ type ContactFieldError =
   | "email"
   | "phone"
   | "contact"
-  | "heardAboutOther";
+  | "heardAboutOther"
+  | "privacy"
+  | "marketingEmail";
 
 export function OfferRequestDialog({
   passengerCount,
@@ -65,6 +68,8 @@ export function OfferRequestDialog({
   const [heardAboutDetail, setHeardAboutDetail] = useState("");
   const [waterRequested, setWaterRequested] = useState(false);
   const [requestNotes, setRequestNotes] = useState("");
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [contactInvalid, setContactInvalid] = useState<Set<ContactFieldError>>(new Set());
@@ -90,6 +95,8 @@ export function OfferRequestDialog({
       setHeardAboutDetail(initialContact?.heardAboutDetail ?? "");
       setWaterRequested(initialContact?.waterRequested ?? false);
       setRequestNotes(initialContact?.requestNotes ?? "");
+      setPrivacyAccepted(false);
+      setMarketingConsent(initialContact?.marketingConsent ?? false);
     }
   }, [open, phase, initialContact]);
 
@@ -117,6 +124,8 @@ export function OfferRequestDialog({
     if (nextPhone && !isValidContactPhone(nextPhone, { required: true })) errors.add("phone");
     if (!nextEmail && !nextPhone) errors.add("contact");
     if (heardAbout === "other" && nextDetail.length < 2) errors.add("heardAboutOther");
+    if (marketingConsent && !nextEmail) errors.add("marketingEmail");
+    if (!privacyAccepted) errors.add("privacy");
     if (errors.size > 0) {
       setContactInvalid(errors);
       return;
@@ -133,6 +142,7 @@ export function OfferRequestDialog({
         heardAboutDetail:
           heardAbout === "other" && nextDetail.length >= 2 ? nextDetail : undefined,
         waterRequested,
+        marketingConsent,
         requestNotes: requestNotes.trim() || undefined,
       });
     } catch (caught) {
@@ -247,14 +257,14 @@ export function OfferRequestDialog({
                   autoComplete="email"
                   placeholder={dictionary.hero.email}
                   aria-invalid={
-                    contactInvalid.has("email") || contactInvalid.has("contact") || undefined
+                    contactInvalid.has("email") || contactInvalid.has("contact") || contactInvalid.has("marketingEmail") || undefined
                   }
                   onChange={(event) => {
                     setEmail(event.target.value);
-                    clearContactError("email", "contact");
+                    clearContactError("email", "contact", "marketingEmail");
                   }}
                   className={inputClass(
-                    contactInvalid.has("email") || contactInvalid.has("contact"),
+                    contactInvalid.has("email") || contactInvalid.has("contact") || contactInvalid.has("marketingEmail"),
                   )}
                 />
               </label>
@@ -319,6 +329,49 @@ export function OfferRequestDialog({
               />
             )}
 
+            <label
+              className={`flex cursor-pointer items-start gap-2.5 rounded-xl text-xs leading-5 text-ivory/85 ${
+                contactInvalid.has("privacy") ? "field-error-blink" : ""
+              }`}
+            >
+              <input
+                type="checkbox"
+                required
+                checked={privacyAccepted}
+                aria-invalid={contactInvalid.has("privacy") || undefined}
+                onChange={(event) => {
+                  setPrivacyAccepted(event.currentTarget.checked);
+                  clearContactError("privacy");
+                }}
+                className="mt-0.5 size-4 shrink-0 accent-burgundy"
+              />
+              <span>
+                {dictionary.hero.privacyConsentPrefix}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener"
+                  className="underline underline-offset-2 hover:text-white"
+                >
+                  {dictionary.hero.privacyConsentLink}
+                </a>
+                {dictionary.hero.privacyConsentSuffix}
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-ivory/85">
+              <input
+                type="checkbox"
+                checked={marketingConsent}
+                onChange={(event) => {
+                  setMarketingConsent(event.currentTarget.checked);
+                  clearContactError("marketingEmail");
+                }}
+                className="mt-0.5 size-4 shrink-0 accent-burgundy"
+              />
+              {dictionary.hero.marketingConsent}
+            </label>
+
             {contactInvalid.size > 0 ? (
               <p role="alert" className="text-xs text-red-300">
                 {contactInvalid.has("heardAboutOther")
@@ -329,7 +382,11 @@ export function OfferRequestDialog({
                       ? dictionary.contact.phoneError
                       : contactInvalid.has("email")
                         ? dictionary.contact.emailError
-                        : dictionary.hero.contactEmailOrPhone}
+                        : contactInvalid.has("marketingEmail")
+                          ? dictionary.hero.marketingEmailRequired
+                          : contactInvalid.has("contact")
+                            ? dictionary.hero.contactEmailOrPhone
+                            : dictionary.hero.privacyConsentError}
               </p>
             ) : null}
             {submitError ? (

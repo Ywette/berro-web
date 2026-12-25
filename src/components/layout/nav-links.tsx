@@ -54,7 +54,7 @@ export function NavLinks({ links }: { links: readonly NavLink[] }) {
         key={link.href}
         href={link.href}
         aria-current={active ? "page" : undefined}
-        className={active ? "font-medium text-burgundy" : "hover:text-white"}
+        className="underline-offset-8 decoration-2 decoration-[#e7474c] hover:underline aria-[current=page]:underline aria-[current=page]:text-white"
       >
         {link.label}
       </Link>

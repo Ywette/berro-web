@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Show } from "@clerk/nextjs";
-import { AccountMenu, HeaderNav, HeaderQuoteLink, MobileMenu } from "@/components/layout/header-nav";
+import { AccountMenu, HeaderFrame, HeaderNav, HeaderQuoteLink, MobileMenu } from "@/components/layout/header-nav";
 import { LanguageSwitch } from "@/components/layout/language-switch";
 import { getDictionary, getLocale } from "@/lib/i18n/get-dictionary";
 
@@ -35,7 +35,7 @@ export async function SiteHeader() {
   ] as const;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-chrome-line bg-night/95 backdrop-blur-md">
+    <HeaderFrame>
       <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
         <Link href="/" aria-label="Berro Travel" className="shrink-0">
           <Image
@@ -59,8 +59,8 @@ export async function SiteHeader() {
             <HeaderNav publicLinks={publicLinks} staffLinks={staffLinks} />
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <HeaderQuoteLink label={dictionary.nav.getOffer} />
             <LanguageSwitch locale={locale} label={dictionary.nav.language} />
+            <HeaderQuoteLink label={dictionary.nav.getOffer} />
             <Suspense fallback={signInLink}>
               <Show when="signed-in" fallback={signInLink}>
                 <Link href="/staff" className="whitespace-nowrap text-sm text-ivory hover:underline">
@@ -78,6 +78,6 @@ export async function SiteHeader() {
           </div>
         </div>
       </div>
-    </header>
+    </HeaderFrame>
   );
 }

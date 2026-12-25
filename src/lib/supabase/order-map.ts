@@ -23,6 +23,7 @@ export type OrderRow = {
   heard_about: string | null;
   heard_about_detail: string | null;
   water_requested?: boolean | null;
+  marketing_consent?: boolean | null;
   request_notes?: string | null;
   travel_type: string | null;
   travel_type_detail: string | null;
@@ -79,6 +80,7 @@ export function staffOrderFromRow(row: OrderRow): StaffOrder {
     heardAbout: row.heard_about,
     heardAboutDetail: row.heard_about_detail,
     waterRequested: row.water_requested === true,
+    marketingConsent: row.marketing_consent === true,
     requestNotes: row.request_notes ?? null,
     travelType: row.travel_type,
     travelTypeDetail: row.travel_type_detail,

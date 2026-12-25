@@ -1,16 +1,14 @@
+import { PageHero } from "@/components/layout/page-hero";
+import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AvailabilityButton } from "@/components/excursions/availability-button";
-import { ExcursionCollage } from "@/components/excursions/excursion-collage";
+import { ExcursionSlideshow } from "@/components/excursions/excursion-slideshow";
 import { bookingContact, getExcursionDetails } from "@/lib/content/excursions";
 import { formatEuro } from "@/lib/content/format-price";
-import {
-  excursionCoverImage,
-  excursionLogoPlateFromIndex,
-} from "@/lib/content/managed-excursion";
+import { excursionCoverImage } from "@/lib/content/managed-excursion";
 import {
   getManagedExcursionBySlug,
   listManagedExcursions,
@@ -59,23 +57,26 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
   const route = pickLocalizedText(excursion.route, locale);
   const teaser = pickLocalizedText(excursion.teaser, locale);
   const detailsText = pickLocalizedText(excursion.details, locale);
-  const days = excursion.durationDays;
   const coverImage = excursionCoverImage(excursion);
+  const slides = [...new Set(excursion.images.filter(Boolean))].slice(0, 4);
   const excursions = await listManagedExcursions();
-  const listIndex = excursions.findIndex((item) => item.slug === slug);
-  const logoVariant = excursionLogoPlateFromIndex(listIndex < 0 ? 0 : listIndex);
 
   return (
-    <article className="mx-auto max-w-4xl px-5 py-12">
-      <Link href="/excursions" className="text-sm text-mist hover:text-white">
-        ← {text.back}
-      </Link>
-      <h1 className="mt-6 font-serif text-4xl leading-tight tracking-wide sm:text-5xl">
-        {title}
-      </h1>
+    <article className="page-shell reading-page excursion-detail">
+      <PageHero
+        image={slides.length > 1
+          ? <ExcursionSlideshow key={slug} images={slides} locale={locale} />
+          : slides[0] || "/hero/mountains.jpg"}
+        title={title}
+        compact
+      >
+        <Link href="/excursions" className="text-sm text-mist hover:text-white">
+          ← {text.back}
+        </Link>
+      </PageHero>
 
       {route ? (
-        <p className="mt-3 text-sm font-medium tracking-wide text-champagne/90 uppercase">{route}</p>
+        <p className="mt-6 text-sm font-medium tracking-wide text-champagne/90 uppercase">{route}</p>
       ) : null}
 
       {excursion.price != null ? (
@@ -85,19 +86,8 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
       ) : null}
 
       <p className="mt-4 text-base/7 text-ivory/90">
-        {text.durationLabel}: {days == null ? text.durationUnset : text.days(days)}
+        {text.durationLabel}: {formatExcursionDuration(excursion, dictionary)}
       </p>
-
-      {excursion.images.length > 0 && (
-        <ExcursionCollage
-          images={excursion.images}
-          logoVariant={logoVariant}
-          alt={title}
-          priority
-          className="relative mt-8 h-72 overflow-hidden rounded-2xl sm:h-96"
-          sizes="(min-width: 896px) 896px, 100vw"
-        />
-      )}
 
       {detailsText ? (
         <div className="mt-8 grid gap-4 text-base/7 text-ivory/90">
@@ -140,25 +130,6 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
             </li>
           ))}
         </ul>
-      ) : null}
-
-      {details?.images ? (
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          {details.images.map((image) => (
-            <div
-              key={image.src}
-              className={`relative h-56 overflow-hidden rounded-2xl ${image.logo ? "bg-ivory" : ""}`}
-            >
-              <Image
-                src={image.src}
-                alt={pickLocalized(image.alt, locale)}
-                fill
-                sizes="(min-width: 640px) 440px, 100vw"
-                className={image.logo ? "object-contain p-8" : "object-cover"}
-              />
-            </div>
-          ))}
-        </div>
       ) : null}
 
       {details?.callout ? (

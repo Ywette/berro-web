@@ -25,6 +25,7 @@ export const ru: Dictionary = {
   },
   footer: {
     tagline: "Люксовые пассажирские перевозки.",
+    privacyPolicy: "Политика конфиденциальности",
   },
   hero: {
     scenes: "Сцены",
@@ -83,6 +84,13 @@ export const ru: Dictionary = {
     contactSubmitting: "Отправка…",
     contactSubmitError: "Не удалось сохранить запрос. Попробуйте ещё раз.",
     contactClose: "Закрыть",
+    privacyConsentPrefix: "Я ознакомился(-ась) с ",
+    privacyConsentLink: "политикой конфиденциальности",
+    privacyConsentSuffix: " и согласен(-на) на обработку моих данных для рассмотрения этого запроса.",
+    privacyConsentError: "Подтвердите, что вы согласны с политикой конфиденциальности.",
+    marketingConsent: "Я хочу получать новости и специальные предложения Berro Travel по электронной почте. Я могу отказаться в любое время.",
+    marketingConsentGiven: "Согласен(-на) получать новости и предложения",
+    marketingEmailRequired: "Укажите e-mail, чтобы получать новости и предложения.",
     requestSentTitle: "Спасибо",
     requestSentBody:
       "Спасибо за ваш запрос. Агент по путешествиям свяжется с вами!",
@@ -427,9 +435,9 @@ export const ru: Dictionary = {
   },
   excursions: {
     kicker: "Экскурсии",
-    title: "Путешествуйте с Berro",
+    title: "Экскурсии по Европе",
     intro:
-      "Готовые автобусные маршруты с водителем, который знает дорогу. Каждый маршрут можно сократить, продлить или дополнить гидом.",
+      "Комфортные, безопасные и вдохновляющие поездки с BERRO Travel.",
     days: (count: number) => (count === 1 ? "1 день" : `${count} дн.`),
     route: "Маршрут",
     requestQuote: "Запросить цену",
@@ -508,8 +516,6 @@ export const ru: Dictionary = {
     messageError: "Сообщение должно быть от 10 до 2000 символов (включая пробелы).",
     emailSubject: "Сообщение Berro Travel с сайта от",
     newsletterTitle: "Подписка на новости Berrotravel",
-    newsletterBody: "Выберите темы и оставьте эл. почту.",
-    newsletterInterest: "Меня интересует",
     newsletterTopics: {
       destinations: "Новые направления",
       openExcursions: "Открытая запись на экскурсии",
@@ -518,14 +524,12 @@ export const ru: Dictionary = {
     newsletterSubmit: "Подписаться",
     newsletterSubmitting: "Подписка…",
     newsletterSent: "Вы подписаны. Новости отправим на этот e-mail.",
-    newsletterTopicError: "Выберите хотя бы одну тему.",
     formTitle: "Напишите нам",
     emailChooser: {
       openWith: "Открыть в",
       gmail: "Gmail",
       outlook: "Outlook",
       yahoo: "Yahoo Mail",
-      defaultApp: "Почтовая программа по умолчанию",
       copy: "Скопировать e-mail",
       copied: "Скопировано",
     },

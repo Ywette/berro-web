@@ -1,9 +1,5 @@
 import { localizedFromSeed, type ManagedExcursion } from "@/lib/content/managed-excursion";
 
-function collage(image: string): string[] {
-  return [image, image, image, image];
-}
-
 /** Initial rows migrated from the former static excursions catalog (LV listing copy). */
 export const excursionSeed: ManagedExcursion[] = [
   {
@@ -12,7 +8,7 @@ export const excursionSeed: ManagedExcursion[] = [
     title: localizedFromSeed(
       "Biļešu rezervācija uz kabarē “Moulin Rouge” ar vakariņu piedāvājumu",
     ),
-    images: collage("/excursions/moulin-rouge-logo.png"),
+    images: ["/excursions/moulin-rouge-logo.png"],
     logoVariant: "dark",
     route: localizedFromSeed(""),
     teaser: localizedFromSeed(
@@ -28,7 +24,7 @@ export const excursionSeed: ManagedExcursion[] = [
     id: "excursion-disneyland",
     slug: "disneyland",
     title: localizedFromSeed("Biļešu rezervācija uz Disnejlendu"),
-    images: collage("/excursions/disneyland-mickey-minnie.png"),
+    images: ["/excursions/disneyland-mickey-minnie.png"],
     logoVariant: "dark",
     route: localizedFromSeed(""),
     teaser: localizedFromSeed(
@@ -44,7 +40,7 @@ export const excursionSeed: ManagedExcursion[] = [
     id: "excursion-paris",
     slug: "paris",
     title: localizedFromSeed("Parīze"),
-    images: collage("/hero/paris.jpg"),
+    images: ["/hero/paris.jpg"],
     logoVariant: "white",
     route: localizedFromSeed("Rīga – Berlīne – Parīze – Rīga"),
     teaser: localizedFromSeed(
@@ -60,7 +56,7 @@ export const excursionSeed: ManagedExcursion[] = [
     id: "excursion-berlin",
     slug: "berlin",
     title: localizedFromSeed("Berlīnes nedēļas nogale"),
-    images: collage("/hero/berlin.jpg"),
+    images: ["/hero/berlin.jpg"],
     logoVariant: "white",
     route: localizedFromSeed("Rīga – Kauņa – Berlīne – Rīga"),
     teaser: localizedFromSeed(
@@ -76,7 +72,7 @@ export const excursionSeed: ManagedExcursion[] = [
     id: "excursion-luxembourg",
     slug: "luxembourg",
     title: localizedFromSeed("Luksemburga un Beniluksa valstis"),
-    images: collage("/hero/luxembourg.jpg"),
+    images: ["/hero/luxembourg.jpg"],
     logoVariant: "white",
     route: localizedFromSeed("Rīga – Brisele – Luksemburga – Amsterdama – Rīga"),
     teaser: localizedFromSeed(
@@ -92,7 +88,7 @@ export const excursionSeed: ManagedExcursion[] = [
     id: "excursion-alps",
     slug: "alps",
     title: localizedFromSeed("Alpu ceļi"),
-    images: collage("/hero/mountains.jpg"),
+    images: ["/hero/mountains.jpg"],
     logoVariant: "white",
     route: localizedFromSeed("Rīga – Minhene – Insbruka – Zalcburga – Rīga"),
     teaser: localizedFromSeed(

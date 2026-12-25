@@ -1,3 +1,4 @@
+import { PageHero } from "@/components/layout/page-hero";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,7 +18,8 @@ export default async function BlogPage() {
   const locale = dictionary.locale;
 
   return (
-    <section className="mx-auto w-full px-5 py-12 md:w-[75vw] md:px-0">
+    <section className="page-shell">
+      <PageHero image="/hero/paris.jpg" title={dictionary.nav.blog} intro={dictionary.blog.intro} />
       <RevealList className="flex flex-col gap-6">
         {blogPosts.map((post, index) => {
           const imageRight = index % 2 === 1;

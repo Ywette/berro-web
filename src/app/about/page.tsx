@@ -1,3 +1,4 @@
+import { PageHero } from "@/components/layout/page-hero";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FleetPhotoGallery } from "@/components/about/fleet-photo-gallery";
@@ -13,11 +14,10 @@ export default async function AboutPage() {
   const [dictionary, locale] = await Promise.all([getDictionary(), getLocale()]);
 
   return (
-    <section className="mx-auto max-w-4xl px-5 py-16 lg:py-20">
+    <section className="page-shell reading-page">
+      <PageHero image="/hero/luxembourg.jpg" title={dictionary.about.title} intro={dictionary.about.lead} compact />
       <div>
-        <h1 className="text-4xl leading-tight text-ivory sm:text-5xl">{dictionary.about.title}</h1>
         <div className="mt-6 space-y-4 text-base/7 text-mist">
-          {dictionary.about.lead && <p>{dictionary.about.lead}</p>}
           {dictionary.about.paragraphs.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}

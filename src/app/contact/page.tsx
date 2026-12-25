@@ -1,3 +1,4 @@
+import { PageHero } from "@/components/layout/page-hero";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CompanyDetails } from "@/components/contact/company-details";
@@ -31,7 +32,8 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
   const dictionary = await getDictionary();
 
   return (
-    <section className="mx-auto max-w-7xl px-5 py-16 lg:py-20">
+    <section className="page-shell">
+      <PageHero image="/hero/airport.jpg" title={dictionary.nav.contact} />
       <div className="grid gap-10 lg:gap-12">
         <div className="grid gap-10 lg:grid-cols-2 lg:items-start lg:gap-12">
           <div className="grid gap-8">

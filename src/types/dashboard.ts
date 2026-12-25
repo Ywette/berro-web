@@ -44,6 +44,7 @@ export type StaffOrder = {
   heardAbout: string | null;
   heardAboutDetail: string | null;
   waterRequested?: boolean;
+  marketingConsent?: boolean;
   requestNotes?: string | null;
   travelType: string | null;
   travelTypeDetail: string | null;

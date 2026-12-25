@@ -9,7 +9,7 @@ import {
 } from "@/lib/contact/validation";
 import { sendContactEmail } from "@/lib/email/send-contact-email";
 import { getDictionary, getLocale } from "@/lib/i18n/get-dictionary";
-import { upsertNewsletterSubscriber } from "@/lib/newsletter/store";
+import { newsletterTopics, upsertNewsletterSubscriber } from "@/lib/newsletter/store";
 
 export type ContactState = {
   error?: string;
@@ -62,36 +62,29 @@ export async function sendContactMessage(
   };
 }
 
-const newsletterTopics = ["destinations", "openExcursions", "blog"] as const;
-
 export async function subscribeToNews(
   _state: ContactState,
   formData: FormData,
 ): Promise<ContactState> {
   const dictionary = await getDictionary();
   const email = String(formData.get("email") ?? "").trim();
-  const topics = newsletterTopics.filter((topic) => formData.get(topic) === "on");
 
   if (!isValidContactEmail(email)) {
     return { error: dictionary.contact.emailError };
   }
 
-  if (topics.length === 0) {
-    return { error: dictionary.contact.newsletterTopicError };
-  }
-
+  // Topic choice is hidden for now: everyone gets all topics, so sorting can be turned on later.
   const locale = await getLocale();
-  const saved = await upsertNewsletterSubscriber({ email, topics, locale });
+  const saved = await upsertNewsletterSubscriber({ email, topics: [...newsletterTopics], locale });
   if (!saved.ok) {
     return { error: dictionary.contact.emailError };
   }
 
-  const topicLabels = topics.map((topic) => dictionary.contact.newsletterTopics[topic]);
   await sendContactEmail({
     name: "Newsletter",
     email,
     phone: "",
-    message: `${dictionary.contact.newsletterInterest}:\n${topicLabels.map((label) => `• ${label}`).join("\n")}`,
+    message: `${dictionary.contact.newsletterTitle}: ${email}`,
     subjectPrefix: dictionary.contact.newsletterTitle,
     nameLabel: dictionary.contact.newsletterTitle,
     emailLabel: dictionary.contact.email,
