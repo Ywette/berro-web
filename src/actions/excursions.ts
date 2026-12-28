@@ -16,9 +16,18 @@ import {
 import {
   createManagedExcursion,
   removeManagedExcursion,
+  reorderExcursions,
   updateManagedExcursionById,
 } from "@/lib/data/managed-excursions";
+import { toYouTubeEmbedUrl } from "@/lib/content/transport";
 import { FleetImageUploadException, saveFleetImageUploads } from "@/lib/fleet/upload-images";
+import {
+  EXCURSION_VIDEO_MAX_BYTES,
+  EXCURSION_VIDEO_TYPES,
+  EXCURSION_VIDEOS_BUCKET,
+  isUploadedVideoUrl,
+} from "@/lib/excursions/video";
+import { createServiceSupabaseClient } from "@/lib/supabase/server";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import {
   CompanyDocumentUploadException,
@@ -143,6 +152,7 @@ async function parseExcursionForm(
       price: number | null;
       durationDays: number | null;
       plannedDate: string | null;
+      videoUrl?: string | null;
       isActive: boolean;
       images: string[];
       logoVariant: ExcursionLogoVariant;
@@ -187,6 +197,11 @@ async function parseExcursionForm(
     durationDays = parsedDuration;
   }
 
+  const videoRaw = String(formData.get("videoUrl") ?? "").trim();
+  if (videoRaw && !toYouTubeEmbedUrl(videoRaw) && !isUploadedVideoUrl(videoRaw)) return { error: labels.excursionFormVideoInvalid };
+  // An empty field only clears a video that was there before.
+  const videoUrl = videoRaw || (formData.get("hadVideo") ? null : undefined);
+
   let uploaded: string[] = [];
   try {
     uploaded = await saveFleetImageUploads(formData.getAll("photos"), {
@@ -226,6 +241,7 @@ async function parseExcursionForm(
     price,
     durationDays,
     plannedDate,
+    videoUrl,
     isActive: formData.get("isActive") === "on",
     images: orderedPaths,
     logoVariant,
@@ -285,6 +301,58 @@ export async function saveManagedExcursion(
     console.error("[excursions] save failed", message);
     return { error: message };
   }
+}
+
+/**
+ * Gives the browser a one-time URL to send a video straight to storage;
+ * the file is too large to pass through a server action on Vercel.
+ */
+export async function createExcursionVideoUpload(type: string, size: number): Promise<
+  { uploadUrl: string; publicUrl: string } | { error: string }
+> {
+  await requireUser();
+  const { staffDashboard: labels } = await getDictionary();
+  if (!EXCURSION_VIDEO_TYPES.includes(type) || !(size > 0 && size <= EXCURSION_VIDEO_MAX_BYTES)) {
+    return { error: labels.excursionVideoFileHint };
+  }
+  const supabase = createServiceSupabaseClient();
+  if (!supabase) return { error: labels.excursionVideoUploadFailed };
+
+  const { error: bucketError } = await supabase.storage.createBucket(EXCURSION_VIDEOS_BUCKET, {
+    public: true,
+    fileSizeLimit: EXCURSION_VIDEO_MAX_BYTES,
+    allowedMimeTypes: EXCURSION_VIDEO_TYPES,
+  });
+  if (bucketError && !/already exists|duplicate/i.test(bucketError.message)) {
+    console.error("[excursions] video bucket failed", bucketError.message);
+    return { error: labels.excursionVideoUploadFailed };
+  }
+
+  const bucket = supabase.storage.from(EXCURSION_VIDEOS_BUCKET);
+  const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${type === "video/webm" ? "webm" : "mp4"}`;
+  const { data, error } = await bucket.createSignedUploadUrl(path);
+  if (error || !data) {
+    console.error("[excursions] video upload URL failed", error?.message);
+    return { error: labels.excursionVideoUploadFailed };
+  }
+  return { uploadUrl: data.signedUrl, publicUrl: bucket.getPublicUrl(path).data.publicUrl };
+}
+
+export async function reorderManagedExcursions(ids: string[]): Promise<ExcursionActionState> {
+  await requireUser();
+  const { staffDashboard: labels } = await getDictionary();
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string") || new Set(ids).size !== ids.length) {
+    return { error: labels.excursionOrderFailed };
+  }
+  try {
+    await reorderExcursions(ids);
+  } catch (error) {
+    console.error("[excursions] reorder failed", error instanceof Error ? error.message : error);
+    return { error: labels.excursionOrderFailed };
+  }
+  revalidatePath("/staff/excursions");
+  revalidatePath("/excursions");
+  return {};
 }
 
 export async function deleteManagedExcursionAction(formData: FormData): Promise<void> {

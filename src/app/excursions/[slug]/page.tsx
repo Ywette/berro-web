@@ -1,4 +1,5 @@
 import { PageHero } from "@/components/layout/page-hero";
+import { isUploadedVideoUrl } from "@/lib/excursions/video";
 import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -7,6 +8,7 @@ import { notFound } from "next/navigation";
 import { AvailabilityButton } from "@/components/excursions/availability-button";
 import { ExcursionSlideshow } from "@/components/excursions/excursion-slideshow";
 import { bookingContact, getExcursionDetails } from "@/lib/content/excursions";
+import { toYouTubeEmbedUrl } from "@/lib/content/transport";
 import { formatEuro } from "@/lib/content/format-price";
 import { excursionCoverImage } from "@/lib/content/managed-excursion";
 import {
@@ -58,6 +60,7 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
   const teaser = pickLocalizedText(excursion.teaser, locale);
   const detailsText = pickLocalizedText(excursion.details, locale);
   const coverImage = excursionCoverImage(excursion);
+  const videoEmbed = toYouTubeEmbedUrl(excursion.videoUrl);
   const slides = [...new Set(excursion.images.filter(Boolean))].slice(0, 4);
   const excursions = await listManagedExcursions();
 
@@ -108,6 +111,31 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
           ))}
         </div>
       ) : null}
+
+      {videoEmbed && (
+        <div className="mt-8 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-night">
+          <iframe
+            src={videoEmbed}
+            title={title}
+            className="h-full w-full"
+            loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+      )}
+
+      {isUploadedVideoUrl(excursion.videoUrl) && (
+        <video
+          src={excursion.videoUrl}
+          aria-label={title}
+          controls
+          playsInline
+          preload="metadata"
+          className="mt-8 aspect-video w-full rounded-xl border border-white/10 bg-night"
+        />
+      )}
 
       {excursion.descriptionDocument && (
         <p className="mt-6 text-base/7 text-ivory">

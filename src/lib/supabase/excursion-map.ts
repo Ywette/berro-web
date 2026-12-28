@@ -28,7 +28,10 @@ export type ExcursionRow = {
   price?: number | string | null;
   duration_days?: number | string | null;
   planned_date?: string | null;
+  video_url?: string | null;
   is_active: boolean;
+  /** Written only by reordering, so ordinary saves keep the position. */
+  sort_order?: number | null;
 };
 
 function asStringArray(value: unknown): string[] {
@@ -58,6 +61,7 @@ export function excursionFromRow(row: ExcursionRow): ManagedExcursion {
     price: parseExcursionPrice(row.price),
     durationDays: parseExcursionDurationDays(row.duration_days),
     plannedDate: parseExcursionPlannedDate(row.planned_date),
+    videoUrl: row.video_url ?? null,
     isActive: row.is_active !== false,
   };
 }
@@ -82,5 +86,7 @@ export function excursionToRow(excursion: ManagedExcursion): ExcursionRow {
     duration_days: excursion.durationDays,
     planned_date: excursion.plannedDate ?? null,
     is_active: excursion.isActive,
+    // Left out when unused, so saving still works before migration 034.
+    ...(excursion.videoUrl !== undefined && { video_url: excursion.videoUrl }),
   };
 }

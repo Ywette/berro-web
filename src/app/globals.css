@@ -243,20 +243,30 @@ body:has(.staff-theme[data-theme="dark"]) {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: black;
-  box-shadow: 0 0 3px rgb(0 0 0 / 80%);
+  background: #141418;
 }
 
 .collage-tile:nth-child(n + 3)::after {
   content: "";
-  height: 2px;
-  top: -1px;
+  height: 12px;
+  top: -6px;
 }
 
 .collage-tile:nth-child(even)::before {
   content: "";
-  width: 2px;
-  left: -1px;
+  width: 12px;
+  left: -6px;
+}
+
+/* One row of photos: a line between neighbours only. */
+.collage-row > .collage-tile::after {
+  content: none;
+}
+
+.collage-row > .collage-tile + .collage-tile::before {
+  content: "";
+  width: 12px;
+  left: -6px;
 }
 
 .excursion-detail > .page-hero {

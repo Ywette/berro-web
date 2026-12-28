@@ -3,14 +3,12 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ExcursionCollage } from "@/components/excursions/excursion-collage";
-import { CalendarMonth, calendarDate, type CalendarMonthValue } from "@/components/ui/calendar-month";
 import { RevealList } from "@/components/ui/reveal-list";
 import { formatDate } from "@/lib/content/format-date";
 import {
   excursionRegions,
   type ExcursionRegion,
 } from "@/lib/content/excursions";
-import { intlLocales, type Locale } from "@/lib/i18n/locale";
 
 export type ExcursionCardData = {
   slug: string;
@@ -20,6 +18,7 @@ export type ExcursionCardData = {
   duration: string;
   cta: string;
   images: string[];
+  photoAlts: Record<string, string>;
   regions?: ExcursionRegion[];
   isActive: boolean;
   plannedDate?: string;
@@ -33,8 +32,6 @@ type ExcursionsCatalogProps = {
   filterAll: string;
   filterEmpty: string;
   filterRegistrationOpen: string;
-  filterAllRegistrations: string;
-  locale: Locale;
   applyForLabel: string;
   durationLabel: string;
   regionLabels: Record<ExcursionRegion, string>;
@@ -49,10 +46,10 @@ type CatalogFilterProps = {
   onChange: (values: string[]) => void;
 };
 
-function FilterDropdown({ group, label, calendar, selection, children }: {
+function FilterDropdown({ group, label, highlight, selection, children }: {
   group: string;
   label: string;
-  calendar?: boolean;
+  highlight?: boolean;
   selection?: ReactNode;
   children: ReactNode;
 }) {
@@ -75,7 +72,7 @@ function FilterDropdown({ group, label, calendar, selection, children }: {
       <details
         ref={dropdownRef}
         name={group}
-        className={`excursion-filter group ${calendar ? "excursion-filter-steady" : ""}`}
+        className={`excursion-filter group ${highlight ? "excursion-filter-steady" : ""}`}
         onKeyDown={(event) => {
           if (event.key === "Escape" && event.currentTarget.open) {
             event.currentTarget.open = false;
@@ -91,9 +88,7 @@ function FilterDropdown({ group, label, calendar, selection, children }: {
         </summary>
         <fieldset
           aria-label={label}
-          className={`excursion-filter-options absolute top-full mt-1 grid min-w-0 border ${calendar
-            ? "left-0 w-[min(100%,20rem)] gap-2 border-chrome-control bg-card p-2.5 shadow-2xl sm:p-3"
-            : "inset-x-0 max-h-64 gap-1 overflow-y-auto rounded-xl border-white/20 bg-[#141418] p-2 shadow-xl"}`}
+          className="excursion-filter-options absolute inset-x-0 top-full mt-1 grid max-h-64 min-w-0 gap-1 overflow-y-auto rounded-xl border border-white/20 bg-[#141418] p-2 shadow-xl"
         >
           {children}
         </fieldset>
@@ -141,59 +136,25 @@ function CatalogFilter({ group, label, allLabel, options, selected, onChange }: 
   );
 }
 
-type RegistrationSelection = "all" | { start: string; end?: string } | null;
-
 export function ExcursionsCatalog({
   items,
   filterLabel,
   filterAll,
   filterEmpty,
   filterRegistrationOpen,
-  filterAllRegistrations,
-  locale,
   applyForLabel,
   durationLabel,
   regionLabels,
 }: ExcursionsCatalogProps) {
   const filterGroup = useId();
   const [regions, setRegions] = useState<string[]>([]);
-  const [registrationSelection, setRegistrationSelection] = useState<RegistrationSelection>(null);
-  const hasOpenRegistrations = items.some((item) => item.isActive);
-  const dates = [...new Set(items.flatMap((item) =>
-    item.isActive && item.plannedDate ? [item.plannedDate] : [],
-  ))].sort();
-  const [calendarView, setCalendarView] = useState<CalendarMonthValue>(() => {
-    const [year, month] = dates[0]?.split("-").map(Number) ?? [];
-    if (year && month) return { year, month };
-    const [currentMonth, currentYear] = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Europe/Riga", month: "numeric", year: "numeric",
-    }).format(new Date()).split("/").map(Number);
-    return { year: currentYear, month: currentMonth };
-  });
-  const selectedRange = registrationSelection === "all" ? null : registrationSelection;
-  const selectionLabel = registrationSelection === "all" ? filterAllRegistrations
-    : selectedRange ? selectedRange.end && selectedRange.end !== selectedRange.start
-      ? `${formatDate(selectedRange.start)} – ${formatDate(selectedRange.end)}`
-      : formatDate(selectedRange.start)
-    : "";
+  const openRegistrations = items
+    .filter((item) => item.isActive)
+    // Soonest first; excursions without a date go last.
+    .sort((a, b) => (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999"));
   const visible = items.filter((item) =>
-    (!regions.length || item.regions?.some((value) => regions.includes(value))) &&
-    (!registrationSelection || (item.isActive && (
-      registrationSelection === "all" || (item.plannedDate &&
-        item.plannedDate >= registrationSelection.start &&
-        item.plannedDate <= (registrationSelection.end ?? registrationSelection.start))
-    ))),
+    !regions.length || item.regions?.some((value) => regions.includes(value)),
   );
-
-  function selectRegistrationDay(day: number) {
-    const date = calendarDate(calendarView, day);
-    setRegistrationSelection((current) => {
-      if (!current || current === "all" || current.end) return { start: date };
-      return date < current.start
-        ? { start: date, end: current.start }
-        : { start: current.start, end: date };
-    });
-  }
 
   return (
     <div className="grid gap-6">
@@ -206,35 +167,23 @@ export function ExcursionsCatalog({
           selected={regions}
           onChange={setRegions}
         />
-        {hasOpenRegistrations && (
-          <FilterDropdown
-            group={filterGroup}
-            label={filterRegistrationOpen}
-            calendar
-            selection={<p className="mt-2 empty:hidden px-1 text-sm font-semibold text-ivory" aria-live="polite">{selectionLabel}</p>}
-          >
-            <CalendarMonth
-              locale={intlLocales[locale]}
-              view={calendarView}
-              onViewChange={setCalendarView}
-              onDaySelect={selectRegistrationDay}
-              selected={selectedRange?.start}
-              rangeEnd={selectedRange?.end}
-              markedDates={new Set(dates)}
-            />
-            <div className="flex flex-wrap justify-between gap-1 border-t border-chrome-line pt-2">
-              <button type="button" onClick={() => setRegistrationSelection(null)} className="rounded-md px-2 py-1 text-xs text-mist hover:bg-chrome-hover">
-                {filterAll}
-              </button>
-              <button
-                type="button"
-                aria-pressed={registrationSelection === "all"}
-                onClick={() => setRegistrationSelection("all")}
-                className="rounded-md px-2 py-1 text-xs text-ivory hover:bg-chrome-hover aria-pressed:bg-burgundy aria-pressed:text-white"
-              >
-                {filterAllRegistrations}
-              </button>
-            </div>
+        {openRegistrations.length > 0 && (
+          <FilterDropdown group={filterGroup} label={filterRegistrationOpen} highlight>
+            <ul className="grid gap-1">
+              {openRegistrations.map((item) => (
+                <li key={item.slug}>
+                  <Link
+                    href={`${item.href}#booking`}
+                    className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 text-sm text-ivory hover:bg-white/10"
+                  >
+                    <span className="min-w-0">{item.title}</span>
+                    {item.plannedDate && (
+                      <time className="shrink-0 text-champagne" dateTime={item.plannedDate}>{formatDate(item.plannedDate)}</time>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </FilterDropdown>
         )}
       </div>
@@ -245,15 +194,15 @@ export function ExcursionsCatalog({
         </p>
       ) : (
         <RevealList className="grid gap-4">
-          {visible.map((excursion, index) => (
+          {visible.map((excursion) => (
             <article
               key={excursion.slug}
               className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418] transition-colors hover:border-champagne/60"
             >
-              <div className="grid h-full flex-1 md:grid-cols-[minmax(0,1.15fr)_minmax(9rem,0.85fr)]">
+              <div className="flex h-full flex-1 flex-col">
                 <div className="flex h-full min-h-0 flex-col px-6 py-7 sm:px-7 sm:py-8">
                   <div className="flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 text-lg font-medium tracking-wide text-ivory sm:text-xl">
+                    <h2 className="min-w-0 text-2xl font-medium tracking-wide text-ivory uppercase sm:text-3xl">
                       {excursion.title}
                     </h2>
                     {excursion.priceLabel && (
@@ -272,11 +221,7 @@ export function ExcursionsCatalog({
                     <Link
                       href={excursion.href}
                       aria-label={`${excursion.cta}: ${excursion.title}`}
-                      className={`after:absolute after:inset-0 after:z-10 after:content-[''] focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-champagne ${
-                        index % 2 === 0
-                          ? "inline-flex h-11 items-center justify-center rounded-full bg-ivory px-5 text-sm font-semibold text-night transition hover:bg-white"
-                          : "inline-flex h-11 items-center justify-center rounded-full border border-white/35 px-5 text-sm font-semibold text-ivory transition hover:border-white/60 hover:bg-white/5"
-                      }`}
+                      className="inline-flex h-11 items-center justify-center rounded-full border border-white/35 px-5 text-sm font-semibold text-ivory transition after:absolute after:inset-0 after:z-10 after:content-[''] hover:border-white/60 hover:bg-white/5 focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-champagne"
                     >
                       {excursion.cta}
                     </Link>
@@ -295,14 +240,15 @@ export function ExcursionsCatalog({
                 </div>
 
                 <div
-                  aria-hidden="true"
-                  className="relative h-56 overflow-hidden md:h-auto md:min-h-80"
+                  className="relative h-32 shrink-0 overflow-hidden sm:h-48 lg:h-64"
                 >
                   <ExcursionCollage
                     images={excursion.images}
                     alt=""
+                    photoAlts={excursion.photoAlts}
+                    row
                     className="absolute inset-0 h-full w-full"
-                    sizes="(min-width: 1280px) 527px, (min-width: 768px) 43vw, 100vw"
+                    sizes="(min-width: 1280px) 310px, 25vw"
                   />
                 </div>
               </div>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 
 const rentalImage = "/fleet/gallery/rental-fleet-riverside-v2.jpg";
-const toursImage = "/fleet/gallery/excursions-riga-old-town-v2.jpg";
+const toursImage = "/fleet/gallery/excursions-riga-town-hall-square.jpg";
 
 export async function ServicesSection() {
   const dictionary = await getDictionary();

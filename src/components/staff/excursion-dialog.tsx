@@ -8,7 +8,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { saveManagedExcursion, translateManagedExcursion, type ExcursionActionState } from "@/actions/excursions";
+import { EXCURSION_VIDEO_MAX_BYTES, EXCURSION_VIDEO_TYPES } from "@/lib/excursions/video";
+import {
+  createExcursionVideoUpload,
+  saveManagedExcursion,
+  translateManagedExcursion,
+  type ExcursionActionState,
+} from "@/actions/excursions";
 import {
   ExcursionCollagePhotos,
   type ExcursionCollagePhotoLabels,
@@ -49,6 +55,11 @@ export type ExcursionDialogLabels = {
   priceHint: string;
   duration: string;
   durationHint: string;
+  videoUrl: string;
+  videoFile: string;
+  videoFileHint: string;
+  videoUploading: string;
+  videoUploadFailed: string;
   registrationOpen: string;
   plannedDate: string;
   region: string;
@@ -123,6 +134,34 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
   const [state, formAction, pending] = useActionState(saveManagedExcursion, initialState);
   const [clientError, setClientError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [videoUrl, setVideoUrl] = useState(excursion?.videoUrl ?? "");
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState("");
+
+  async function uploadVideo(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file) return;
+    setVideoError("");
+    if (!EXCURSION_VIDEO_TYPES.includes(file.type) || file.size > EXCURSION_VIDEO_MAX_BYTES) {
+      setVideoError(labels.videoFileHint);
+    } else {
+      setVideoUploading(true);
+      try {
+        const target = await createExcursionVideoUpload(file.type, file.size);
+        if ("error" in target) {
+          setVideoError(target.error);
+        } else {
+          const response = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+          if (response.ok) setVideoUrl(target.publicUrl);
+          else setVideoError(labels.videoUploadFailed);
+        }
+      } catch {
+        setVideoError(labels.videoUploadFailed);
+      }
+      setVideoUploading(false);
+    }
+    input.value = "";
+  }
   const [translating, setTranslating] = useState(false);
   const [removeDocument, setRemoveDocument] = useState(false);
   const [translationFeedback, setTranslationFeedback] = useState<{ message: string; error: boolean } | null>(null);
@@ -453,6 +492,30 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
             />
           </Field>
 
+          <Field label={labels.videoUrl}>
+            <input
+              name="videoUrl"
+              type="url"
+              placeholder="https://www.youtube.com/watch?v=…"
+              value={videoUrl}
+              onChange={(event) => setVideoUrl(event.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          {excursion?.videoUrl && <input type="hidden" name="hadVideo" value="1" />}
+
+          <Field label={labels.videoFile} hint={labels.videoFileHint}>
+            <input
+              type="file"
+              accept={EXCURSION_VIDEO_TYPES.join(",")}
+              disabled={videoUploading || pending}
+              onChange={(event) => uploadVideo(event.currentTarget)}
+              className="text-sm text-mist"
+            />
+          </Field>
+          {videoUploading && <p role="status" className="text-sm text-mist">{labels.videoUploading}</p>}
+          {videoError && <p role="alert" className="text-sm text-staff-danger">{videoError}</p>}
+
           <label className="flex items-center gap-2 text-sm text-ivory">
             <input
               type="checkbox"
@@ -516,7 +579,7 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
 
           <button
             type="submit"
-            disabled={pending || uploading || translating}
+            disabled={pending || uploading || translating || videoUploading}
             className="mt-1 inline-flex h-11 w-full items-center justify-center rounded-lg bg-burgundy px-4 text-sm font-semibold text-staff-on-accent hover:bg-burgundy-deep disabled:opacity-60"
           >
             {pending || uploading ? labels.saving : labels.save}

@@ -1,4 +1,5 @@
 import { PageHero } from "@/components/layout/page-hero";
+import { excursionPhotoAlt } from "@/lib/content/excursion-photo-alts";
 import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -40,6 +41,7 @@ async function ExcursionsCatalogSection() {
       duration: formatExcursionDuration(excursion, dictionary),
       cta: dictionary.excursions.more,
       images: excursion.images,
+      photoAlts: Object.fromEntries(excursion.images.map((src) => [src, excursionPhotoAlt(src, locale)])),
       regions: excursion.regions,
       isActive: excursion.isActive,
       plannedDate: excursion.plannedDate || undefined,
@@ -59,8 +61,6 @@ async function ExcursionsCatalogSection() {
         filterAll={dictionary.excursions.filterAll}
         filterEmpty={dictionary.excursions.filterEmpty}
         filterRegistrationOpen={dictionary.excursions.filterRegistrationOpen}
-        filterAllRegistrations={dictionary.excursions.filterAllRegistrations}
-        locale={locale}
         applyForLabel={dictionary.excursions.applyFor}
         durationLabel={dictionary.excursions.durationLabel}
         regionLabels={{

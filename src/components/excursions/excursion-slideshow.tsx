@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { excursionPhotoAlt } from "@/lib/content/excursion-photo-alts";
 import type { Locale } from "@/lib/i18n/locale";
 
 const labels = {
@@ -19,7 +20,7 @@ export function ExcursionSlideshow({ images, locale }: { images: string[]; local
   return (
     <>
       {images.map((src, index) => (
-        <Image key={src} src={src} alt="" fill sizes="100vw" loading="eager"
+        <Image key={src} src={src} alt={excursionPhotoAlt(src, locale)} aria-hidden={index !== active} fill sizes="100vw" loading="eager"
           className={`object-cover transition-opacity duration-[1100ms] motion-reduce:transition-none ${index === active ? "opacity-100" : "opacity-0"}`}
         />
       ))}

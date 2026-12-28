@@ -1,11 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import { fleetModels } from "@/lib/content/fleet";
+import { fleetModels, type FleetCategoryId } from "@/lib/content/fleet";
 import { transportSectionHref } from "@/lib/content/transport";
+import { listVehicles } from "@/lib/data/vehicles";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 
 export async function FleetSection() {
-  const dictionary = await getDictionary();
+  const [dictionary, vehicles] = await Promise.all([getDictionary(), listVehicles()]);
+  // The minibus, coach and car cards show the main photos of these fleet vehicles.
+  const mainPhoto = (kind: string, name: RegExp) =>
+    vehicles.find((item) => item.isActive && item.kind === kind && item.image && name.test(item.name.lv))?.image;
+  const photos: Partial<Record<FleetCategoryId, string>> = {
+    minibuses: mainPhoto("van", /sprinter.*denver/i),
+    coaches: mainPhoto("coach", /scania/i),
+    carRental: mainPhoto("vip", /mercedes.*s[\s-]*class/i),
+  };
 
   return (
     <section
@@ -26,6 +35,9 @@ export async function FleetSection() {
           {fleetModels.map((vehicle) => {
             const title = dictionary.fleet.categories[vehicle.id];
             const href = transportSectionHref(vehicle.id);
+            const photo = photos[vehicle.id];
+            // The minibus and coach photos are flipped horizontally.
+            const mirrored = Boolean(photo) && vehicle.id !== "carRental";
             return (
               <Link
                 key={vehicle.id}
@@ -34,11 +46,11 @@ export async function FleetSection() {
               >
                 <div className="relative h-36 sm:h-44">
                   <Image
-                    src={vehicle.image}
+                    src={photo ?? vehicle.image}
                     alt={title}
                     fill
                     sizes="(min-width: 640px) 45vw, 90vw"
-                    className="object-contain"
+                    className={mirrored ? "-scale-x-100 object-contain" : "object-contain"}
                   />
                 </div>
                 <h3 className="mt-4 text-sm font-medium text-ivory sm:text-base">{title}</h3>

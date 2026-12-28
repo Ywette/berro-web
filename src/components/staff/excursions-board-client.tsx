@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { deleteManagedExcursionAction } from "@/actions/excursions";
+import { useCallback, useOptimistic, useState, useTransition } from "react";
+import { deleteManagedExcursionAction, reorderManagedExcursions } from "@/actions/excursions";
 import {
   ExcursionDialog,
   type ExcursionDialogLabels,
@@ -18,6 +18,8 @@ type Labels = ExcursionDialogLabels & {
   routeColumn: string;
   regionColumn: string;
   priceColumn: string;
+  orderHint: string;
+  reorder: string;
 };
 
 export function ExcursionsBoardClient({
@@ -32,6 +34,30 @@ export function ExcursionsBoardClient({
   >(null);
 
   const closeDialog = useCallback(() => setDialog(null), []);
+
+  const [rows, setRows] = useOptimistic(excursions);
+  const [saving, startSaving] = useTransition();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState("");
+
+  function move(id: string, to: number) {
+    const from = rows.findIndex((row) => row.id === id);
+    if (saving || from < 0 || to < 0 || to >= rows.length || from === to) return;
+    const next = [...rows];
+    next.splice(to, 0, ...next.splice(from, 1));
+    startSaving(async () => {
+      setRows(next);
+      setOrderError("");
+      const result = await reorderManagedExcursions(next.map((row) => row.id));
+      if (result.error) setOrderError(result.error);
+    });
+  }
+
+  function endDrag() {
+    setDragId(null);
+    setOverId(null);
+  }
 
   const regionLabel = (region: ExcursionRegion) => {
     if (region === "latvia") return labels.regionLatvia;
@@ -56,9 +82,12 @@ export function ExcursionsBoardClient({
         >
           {labels.add}
         </button>
+        {rows.length > 1 && <p className="text-xs text-mist">{labels.orderHint}</p>}
       </div>
 
-      {excursions.length === 0 ? (
+      {orderError && <p className="rounded-2xl bg-burgundy/15 px-5 py-4 text-sm text-staff-danger" role="alert">{orderError}</p>}
+
+      {rows.length === 0 ? (
         <p className="rounded-2xl border border-line bg-card px-5 py-6 text-sm text-mist">
           {labels.empty}
         </p>
@@ -74,13 +103,45 @@ export function ExcursionsBoardClient({
                 <th className="px-4 py-3 font-medium" />
               </tr>
             </thead>
-            <tbody>
-              {excursions.map((excursion) => (
+            <tbody aria-busy={saving}>
+              {rows.map((excursion, index) => (
                 <tr
                   key={excursion.id}
-                  className="border-t border-line align-middle hover:bg-staff-hover"
+                  draggable={!saving}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", excursion.id);
+                    setDragId(excursion.id);
+                  }}
+                  onDragOver={(event) => {
+                    if (!dragId) return;
+                    event.preventDefault();
+                    setOverId(excursion.id);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (dragId) move(dragId, index);
+                    endDrag();
+                  }}
+                  onDragEnd={endDrag}
+                  className={`border-t border-line align-middle hover:bg-staff-hover ${
+                    dragId === excursion.id ? "opacity-50" : overId === excursion.id ? "bg-staff-subtle" : ""
+                  }`}
                 >
                   <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      aria-label={`${labels.reorder}: ${excursion.title.lv || excursion.title.en}`}
+                      title={labels.reorder}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                        event.preventDefault();
+                        move(excursion.id, index + (event.key === "ArrowUp" ? -1 : 1));
+                      }}
+                      className="mr-3 cursor-grab px-1 align-middle text-mist hover:text-ivory active:cursor-grabbing"
+                    >
+                      <span aria-hidden="true">⠿</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setDialog({ mode: "edit", excursion })}

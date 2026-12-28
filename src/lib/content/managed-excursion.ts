@@ -49,6 +49,8 @@ export type ManagedExcursion = {
   /** Optional trip length in calendar days (return = departure + days − 1). */
   durationDays: number | null;
   plannedDate?: string | null;
+  /** YouTube link; undefined leaves the stored value untouched. */
+  videoUrl?: string | null;
   isActive: boolean;
 };
 
@@ -118,6 +120,7 @@ export function normalizeManagedExcursion(raw: unknown): ManagedExcursion | null
     price: parseExcursionPrice(item.price),
     durationDays: parseExcursionDurationDays(item.durationDays ?? item.duration_days),
     plannedDate: parseExcursionPlannedDate(item.plannedDate ?? item.planned_date),
+    videoUrl: typeof item.videoUrl === "string" ? item.videoUrl : typeof item.video_url === "string" ? item.video_url : null,
     isActive: item.isActive !== false,
   };
 }

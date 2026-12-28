@@ -45,10 +45,28 @@ export async function readExcursionStore(): Promise<ManagedExcursion[]> {
 
   const rows = (data ?? []) as ExcursionRow[];
   return rows
-    .map(excursionFromRow)
-    .sort((a, b) =>
-      pickLocalizedText(a.title, "lv").localeCompare(pickLocalizedText(b.title, "lv"), "lv"),
-    );
+    .map((row) => ({ excursion: excursionFromRow(row), position: row.sort_order ?? Number.MAX_SAFE_INTEGER }))
+    .sort((a, b) => a.position - b.position ||
+      pickLocalizedText(a.excursion.title, "lv").localeCompare(pickLocalizedText(b.excursion.title, "lv"), "lv"))
+    .map(({ excursion }) => excursion);
+}
+
+/** Saves the list order; `ids` run from first to last. */
+export async function reorderExcursionStore(ids: string[]): Promise<void> {
+  const supabase = createServiceSupabaseClient();
+  if (!supabase) {
+    const excursions = await readExcursionFileFallback();
+    const position = (id: string) => ids.includes(id) ? ids.indexOf(id) : ids.length;
+    excursions.sort((a, b) => position(a.id) - position(b.id));
+    await writeJsonFile(STORE_FILE, `${JSON.stringify(excursions, null, 2)}\n`);
+    return;
+  }
+
+  const results = await Promise.all(
+    ids.map((id, index) => supabase.from(TABLE).update({ sort_order: index }).eq("id", id)),
+  );
+  const failed = results.find((result) => result.error);
+  if (failed?.error) throw new Error(failed.error.message);
 }
 
 export async function writeExcursionStore(excursions: ManagedExcursion[]): Promise<void> {

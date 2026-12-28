@@ -4,6 +4,7 @@ import {
   deleteManagedExcursion,
   insertManagedExcursion,
   readExcursionStore,
+  reorderExcursionStore,
   updateManagedExcursion,
 } from "@/lib/excursions/store";
 import type { Localized } from "@/lib/i18n/locale";
@@ -49,6 +50,7 @@ export async function createManagedExcursion(
     price: input.price,
     durationDays: input.durationDays,
     plannedDate: input.plannedDate,
+    videoUrl: input.videoUrl,
     isActive: input.isActive,
   };
   return insertManagedExcursion(excursion);
@@ -75,6 +77,7 @@ export async function updateManagedExcursionById(
     durationDays: input.durationDays,
     plannedDate: input.plannedDate,
     isActive: input.isActive,
+    videoUrl: input.videoUrl,
     slug: uniqueSlug(input.title, existing, id),
   };
   const updated = await updateManagedExcursion(next, current.descriptionDocument?.filePath);
@@ -82,6 +85,10 @@ export async function updateManagedExcursionById(
     await deleteCompanyDocumentFile(current.descriptionDocument.filePath);
   }
   return updated;
+}
+
+export async function reorderExcursions(ids: string[]): Promise<void> {
+  await reorderExcursionStore(ids);
 }
 
 export async function removeManagedExcursion(id: string): Promise<boolean> {
