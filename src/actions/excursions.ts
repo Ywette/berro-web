@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { isExcursionRegion, type ExcursionRegion } from "@/lib/content/excursions";
 import {
-  EXCURSION_COLLAGE_PHOTO_COUNT,
   excursionTextFields,
   excursionTextLimits,
   isExcursionLogoVariant,
@@ -15,18 +14,22 @@ import {
 } from "@/lib/content/managed-excursion";
 import {
   createManagedExcursion,
+  listManagedExcursions,
   removeManagedExcursion,
   reorderExcursions,
   updateManagedExcursionById,
 } from "@/lib/data/managed-excursions";
 import { toYouTubeEmbedUrl } from "@/lib/content/transport";
-import { FleetImageUploadException, saveFleetImageUploads } from "@/lib/fleet/upload-images";
 import {
   EXCURSION_VIDEO_MAX_BYTES,
   EXCURSION_VIDEO_TYPES,
+  EXCURSION_PHOTO_TYPES,
+  EXCURSION_PHOTOS_MEDIA_BUCKET,
   EXCURSION_VIDEOS_BUCKET,
+  isUploadedMediaUrl,
   isUploadedVideoUrl,
 } from "@/lib/excursions/video";
+import { EXCURSION_PHOTO_MAX_BYTES } from "@/lib/excursions/photo-limits";
 import { createServiceSupabaseClient } from "@/lib/supabase/server";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import {
@@ -170,15 +173,6 @@ async function parseExcursionForm(
   if (plannedDateRaw && !plannedDate) return { error: labels.excursionFormPlannedDateInvalid };
   const logoRaw = String(formData.get("logoVariant") ?? "dark");
   const logoVariant: ExcursionLogoVariant = isExcursionLogoVariant(logoRaw) ? logoRaw : "dark";
-  const existingPhotos = formData
-    .getAll("existingPhotos")
-    .map(String)
-    .filter(Boolean);
-  const photoSlots = formData.getAll("photoSlots").map(String);
-  if (photoSlots.length > EXCURSION_COLLAGE_PHOTO_COUNT) {
-    return { error: labels.excursionFormPhotoCount };
-  }
-
   if (!pickLocalizedText(title, "lv")) {
     return { error: labels.excursionFormTitleRequired };
   }
@@ -202,34 +196,11 @@ async function parseExcursionForm(
   // An empty field only clears a video that was there before.
   const videoUrl = videoRaw || (formData.get("hadVideo") ? null : undefined);
 
-  let uploaded: string[] = [];
-  try {
-    uploaded = await saveFleetImageUploads(formData.getAll("photos"), {
-      publicFolder: "excursions/uploads",
-      maxCount: EXCURSION_COLLAGE_PHOTO_COUNT,
-    });
-  } catch (error) {
-    if (error instanceof FleetImageUploadException) {
-      if (error.code === "type") return { error: labels.excursionFormPhotoType };
-      if (error.code === "size") return { error: labels.excursionFormPhotoSize };
-      if (error.code === "count") return { error: labels.excursionFormPhotoCount };
-      return { error: labels.excursionFormPhotoInvalid };
-    }
-    throw error;
-  }
-
-  const orderedPaths: string[] = [];
-  let uploadIndex = 0;
-  for (const slot of photoSlots) {
-    if (slot === "new") {
-      const path = uploaded[uploadIndex++];
-      if (path) orderedPaths.push(path);
-    } else if (existingPhotos.includes(slot)) {
-      orderedPaths.push(slot);
-    }
-  }
-
-  if (orderedPaths.length !== photoSlots.length || uploadIndex !== uploaded.length) {
+  // Keep only files we uploaded, or ones this excursion already had.
+  const id = String(formData.get("id") ?? "").trim();
+  const current = id ? (await listManagedExcursions()).find((item) => item.id === id)?.images ?? [] : [];
+  const media = [...new Set(formData.getAll("media").map(String).filter(Boolean))];
+  if (media.some((url) => !current.includes(url) && !isUploadedMediaUrl(url))) {
     return { error: labels.excursionFormPhotoInvalid };
   }
 
@@ -243,7 +214,7 @@ async function parseExcursionForm(
     plannedDate,
     videoUrl,
     isActive: formData.get("isActive") === "on",
-    images: orderedPaths,
+    images: media,
     logoVariant,
   };
 }
@@ -304,35 +275,39 @@ export async function saveManagedExcursion(
 }
 
 /**
- * Gives the browser a one-time URL to send a video straight to storage;
- * the file is too large to pass through a server action on Vercel.
+ * Gives the browser a one-time URL to send a photo or video straight to storage,
+ * so any number of files can be added without passing through a server action.
  */
-export async function createExcursionVideoUpload(type: string, size: number): Promise<
+export async function createExcursionMediaUpload(type: string, size: number): Promise<
   { uploadUrl: string; publicUrl: string } | { error: string }
 > {
   await requireUser();
   const { staffDashboard: labels } = await getDictionary();
-  if (!EXCURSION_VIDEO_TYPES.includes(type) || !(size > 0 && size <= EXCURSION_VIDEO_MAX_BYTES)) {
-    return { error: labels.excursionVideoFileHint };
+  const isVideo = EXCURSION_VIDEO_TYPES.includes(type);
+  if (!isVideo && !EXCURSION_PHOTO_TYPES.includes(type)) return { error: labels.excursionFormPhotoType };
+  const maxBytes = isVideo ? EXCURSION_VIDEO_MAX_BYTES : EXCURSION_PHOTO_MAX_BYTES;
+  if (!(size > 0 && size <= maxBytes)) {
+    return { error: isVideo ? labels.excursionVideoFileHint : labels.excursionFormPhotoSize };
   }
   const supabase = createServiceSupabaseClient();
   if (!supabase) return { error: labels.excursionVideoUploadFailed };
 
-  const { error: bucketError } = await supabase.storage.createBucket(EXCURSION_VIDEOS_BUCKET, {
+  const bucketName = isVideo ? EXCURSION_VIDEOS_BUCKET : EXCURSION_PHOTOS_MEDIA_BUCKET;
+  const { error: bucketError } = await supabase.storage.createBucket(bucketName, {
     public: true,
-    fileSizeLimit: EXCURSION_VIDEO_MAX_BYTES,
-    allowedMimeTypes: EXCURSION_VIDEO_TYPES,
+    fileSizeLimit: maxBytes,
+    allowedMimeTypes: isVideo ? EXCURSION_VIDEO_TYPES : EXCURSION_PHOTO_TYPES,
   });
   if (bucketError && !/already exists|duplicate/i.test(bucketError.message)) {
-    console.error("[excursions] video bucket failed", bucketError.message);
+    console.error("[excursions] media bucket failed", bucketError.message);
     return { error: labels.excursionVideoUploadFailed };
   }
 
-  const bucket = supabase.storage.from(EXCURSION_VIDEOS_BUCKET);
-  const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${type === "video/webm" ? "webm" : "mp4"}`;
+  const bucket = supabase.storage.from(bucketName);
+  const path = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${type.split("/")[1].replace("jpeg", "jpg")}`;
   const { data, error } = await bucket.createSignedUploadUrl(path);
   if (error || !data) {
-    console.error("[excursions] video upload URL failed", error?.message);
+    console.error("[excursions] media upload URL failed", error?.message);
     return { error: labels.excursionVideoUploadFailed };
   }
   return { uploadUrl: data.signedUrl, publicUrl: bucket.getPublicUrl(path).data.publicUrl };

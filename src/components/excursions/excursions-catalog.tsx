@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { AvailabilityButton } from "@/components/excursions/availability-button";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ExcursionCollage } from "@/components/excursions/excursion-collage";
+import { ExcursionGallery } from "@/components/excursions/excursion-gallery";
 import { RevealList } from "@/components/ui/reveal-list";
+import type { ExcursionQuoteOption } from "@/lib/excursions/booking-prefill";
 import { formatDate } from "@/lib/content/format-date";
 import {
   excursionRegions,
@@ -22,17 +24,20 @@ export type ExcursionCardData = {
   regions?: ExcursionRegion[];
   isActive: boolean;
   plannedDate?: string;
+  /** Background of the booking popup. */
+  cover: string;
   /** Preformatted "from €X" label when a price is set. */
   priceLabel?: string;
 };
 
 type ExcursionsCatalogProps = {
   items: ExcursionCardData[];
+  quoteOptions: ExcursionQuoteOption[];
   filterLabel: string;
   filterAll: string;
   filterEmpty: string;
   filterRegistrationOpen: string;
-  applyForLabel: string;
+  bookLabel: string;
   durationLabel: string;
   regionLabels: Record<ExcursionRegion, string>;
 };
@@ -138,11 +143,12 @@ function CatalogFilter({ group, label, allLabel, options, selected, onChange }: 
 
 export function ExcursionsCatalog({
   items,
+  quoteOptions,
   filterLabel,
   filterAll,
   filterEmpty,
   filterRegistrationOpen,
-  applyForLabel,
+  bookLabel,
   durationLabel,
   regionLabels,
 }: ExcursionsCatalogProps) {
@@ -193,16 +199,16 @@ export function ExcursionsCatalog({
           {filterEmpty}
         </p>
       ) : (
-        <RevealList className="grid gap-4">
+        <RevealList className="grid gap-12 lg:gap-16">
           {visible.map((excursion) => (
             <article
               key={excursion.slug}
               className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141418] transition-colors hover:border-champagne/60"
             >
               <div className="flex h-full flex-1 flex-col">
-                <div className="flex h-full min-h-0 flex-col px-6 py-7 sm:px-7 sm:py-8">
+                <div className="flex min-h-0 flex-1 flex-col px-6 pt-7 pb-2 sm:px-7 sm:pt-8 sm:pb-3">
                   <div className="flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 text-2xl font-medium tracking-wide text-ivory uppercase sm:text-3xl">
+                    <h2 className="min-w-0 text-2xl font-medium tracking-wide text-ivory sm:text-3xl">
                       {excursion.title}
                     </h2>
                     {excursion.priceLabel && (
@@ -217,39 +223,35 @@ export function ExcursionsCatalog({
                     </p>
                   ) : null}
                   <p className="mt-3 text-sm leading-6 text-mist">{durationLabel}: {excursion.duration}</p>
-                  <div className="mt-auto flex flex-wrap items-end gap-x-3 gap-y-2 pt-7">
-                    <Link
-                      href={excursion.href}
-                      aria-label={`${excursion.cta}: ${excursion.title}`}
-                      className="inline-flex h-11 items-center justify-center rounded-full border border-white/35 px-5 text-sm font-semibold text-ivory transition after:absolute after:inset-0 after:z-10 after:content-[''] hover:border-white/60 hover:bg-white/5 focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-champagne"
-                    >
-                      {excursion.cta}
-                    </Link>
-                    {excursion.isActive && excursion.plannedDate && (
-                      <Link
-                        href={`${excursion.href}#booking`}
-                        className="order-button relative z-20 ml-auto text-[0.625rem]/4 sm:px-5 sm:text-[0.625rem]/4"
-                      >
-                        <span>
-                          {applyForLabel}
-                          <time className="block" dateTime={excursion.plannedDate}>{formatDate(excursion.plannedDate)}</time>
-                        </span>
-                      </Link>
-                    )}
-                  </div>
                 </div>
 
                 <div
                   className="relative h-32 shrink-0 overflow-hidden sm:h-48 lg:h-64"
                 >
-                  <ExcursionCollage
-                    images={excursion.images}
-                    alt=""
-                    photoAlts={excursion.photoAlts}
-                    row
-                    className="absolute inset-0 h-full w-full"
-                    sizes="(min-width: 1280px) 310px, 25vw"
-                  />
+                  <ExcursionGallery media={excursion.images} photoAlts={excursion.photoAlts} />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-6 py-5 sm:px-7">
+                  <Link
+                    href={excursion.href}
+                    aria-label={`${excursion.cta}: ${excursion.title}`}
+                    className="inline-flex h-11 items-center justify-center rounded-full border border-white/35 px-5 text-sm font-semibold text-ivory transition after:absolute after:inset-0 after:z-10 after:content-[''] hover:border-white/60 hover:bg-white/5 focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-champagne"
+                  >
+                    {excursion.cta}
+                  </Link>
+                  <div className="relative z-20">
+                    <AvailabilityButton
+                      {...quoteOptions.find((option) => option.slug === excursion.slug)!}
+                      image={excursion.cover}
+                      excursions={quoteOptions}
+                      className="inline-flex h-11 items-center justify-center rounded-full border border-champagne/90 bg-champagne/90 px-5 text-sm font-semibold text-night transition hover:border-champagne hover:bg-champagne cursor-pointer gap-2"
+                    >
+                      {bookLabel}
+                      {excursion.isActive && excursion.plannedDate && (
+                        <time dateTime={excursion.plannedDate}>{formatDate(excursion.plannedDate)}</time>
+                      )}
+                    </AvailabilityButton>
+                  </div>
                 </div>
               </div>
             </article>

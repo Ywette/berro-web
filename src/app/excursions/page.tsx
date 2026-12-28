@@ -1,5 +1,7 @@
 import { PageHero } from "@/components/layout/page-hero";
 import { excursionPhotoAlt } from "@/lib/content/excursion-photo-alts";
+import { excursionMedia } from "@/lib/excursions/video";
+import { excursionCoverImage, upcomingExcursionDate } from "@/lib/content/managed-excursion";
 import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -40,11 +42,12 @@ async function ExcursionsCatalogSection() {
       route: pickLocalizedText(excursion.route, locale),
       duration: formatExcursionDuration(excursion, dictionary),
       cta: dictionary.excursions.more,
-      images: excursion.images,
+      images: excursionMedia(excursion),
       photoAlts: Object.fromEntries(excursion.images.map((src) => [src, excursionPhotoAlt(src, locale)])),
       regions: excursion.regions,
       isActive: excursion.isActive,
-      plannedDate: excursion.plannedDate || undefined,
+      plannedDate: upcomingExcursionDate(excursion) ?? undefined,
+      cover: excursionCoverImage(excursion),
       priceLabel:
         excursion.price != null
           ? dictionary.excursions.fromPrice(formatEuro(excursion.price, locale))
@@ -61,7 +64,16 @@ async function ExcursionsCatalogSection() {
         filterAll={dictionary.excursions.filterAll}
         filterEmpty={dictionary.excursions.filterEmpty}
         filterRegistrationOpen={dictionary.excursions.filterRegistrationOpen}
-        applyForLabel={dictionary.excursions.applyFor}
+        bookLabel={dictionary.excursions.bookExcursion}
+        quoteOptions={managed.map((item) => ({
+          slug: item.slug,
+          title: pickLocalizedText(item.title, locale),
+          route: pickLocalizedText(item.route, locale) || undefined,
+          teaser: pickLocalizedText(item.teaser, locale) || undefined,
+          durationDays: item.durationDays,
+          duration: formatExcursionDuration(item, dictionary),
+          plannedDate: upcomingExcursionDate(item),
+        }))}
         durationLabel={dictionary.excursions.durationLabel}
         regionLabels={{
           latvia: dictionary.excursions.filterLatvia,

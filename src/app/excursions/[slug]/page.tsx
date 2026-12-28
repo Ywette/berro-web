@@ -1,5 +1,5 @@
 import { PageHero } from "@/components/layout/page-hero";
-import { isUploadedVideoUrl } from "@/lib/excursions/video";
+import { excursionMedia, isVideoMedia } from "@/lib/excursions/video";
 import { formatExcursionDuration } from "@/lib/excursions/format-duration";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -8,9 +8,10 @@ import { notFound } from "next/navigation";
 import { AvailabilityButton } from "@/components/excursions/availability-button";
 import { ExcursionSlideshow } from "@/components/excursions/excursion-slideshow";
 import { bookingContact, getExcursionDetails } from "@/lib/content/excursions";
+import { WhatsAppIcon } from "@/components/contact/company-details";
 import { toYouTubeEmbedUrl } from "@/lib/content/transport";
 import { formatEuro } from "@/lib/content/format-price";
-import { excursionCoverImage } from "@/lib/content/managed-excursion";
+import { excursionCoverImage, upcomingExcursionDate } from "@/lib/content/managed-excursion";
 import {
   getManagedExcursionBySlug,
   listManagedExcursions,
@@ -60,8 +61,11 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
   const teaser = pickLocalizedText(excursion.teaser, locale);
   const detailsText = pickLocalizedText(excursion.details, locale);
   const coverImage = excursionCoverImage(excursion);
+  const plannedDate = upcomingExcursionDate(excursion);
   const videoEmbed = toYouTubeEmbedUrl(excursion.videoUrl);
-  const slides = [...new Set(excursion.images.filter(Boolean))].slice(0, 4);
+  const media = excursionMedia(excursion);
+  const slides = media.filter((url) => !isVideoMedia(url));
+  const videos = media.filter(isVideoMedia);
   const excursions = await listManagedExcursions();
 
   return (
@@ -126,16 +130,17 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
         </div>
       )}
 
-      {isUploadedVideoUrl(excursion.videoUrl) && (
+      {videos.map((url) => (
         <video
-          src={excursion.videoUrl}
+          key={url}
+          src={url}
           aria-label={title}
           controls
           playsInline
           preload="metadata"
           className="mt-8 aspect-video w-full rounded-xl border border-white/10 bg-night"
         />
-      )}
+      ))}
 
       {excursion.descriptionDocument && (
         <p className="mt-6 text-base/7 text-ivory">
@@ -212,9 +217,9 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
 
       <section id="booking" aria-label={text.bookingTitle} className="mt-10 scroll-mt-[calc(var(--site-header-height)+1rem)] bg-panel px-4 py-5 sm:px-6">
         <div className="mb-3 flex flex-col items-center gap-4 border-b border-champagne/75 pb-4 text-center">
-          {excursion.plannedDate && (
-            <time dateTime={excursion.plannedDate} className="text-2xl text-champagne sm:text-3xl">
-              {formatBookingDate(excursion.plannedDate, locale)}
+          {plannedDate && (
+            <time dateTime={plannedDate} className="text-2xl text-champagne sm:text-3xl">
+              {formatBookingDate(plannedDate, locale)}
             </time>
           )}
           <AvailabilityButton
@@ -223,8 +228,7 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
             route={route || undefined}
             teaser={teaser || undefined}
             durationDays={excursion.durationDays}
-            plannedDate={excursion.plannedDate}
-            isRegistrationOpen={excursion.isActive}
+            plannedDate={plannedDate}
             destination={
               excursion.slug === "moulin-rouge"
                 ? "Moulin Rouge"
@@ -247,19 +251,33 @@ async function ExcursionDetails({ params }: { params: PageProps<"/excursions/[sl
               route: pickLocalizedText(item.route, locale) || undefined,
               teaser: pickLocalizedText(item.teaser, locale) || undefined,
               durationDays: item.durationDays,
-              plannedDate: item.plannedDate,
+              duration: formatExcursionDuration(item, dictionary),
+              plannedDate: upcomingExcursionDate(item),
             }))}
           />
         </div>
-        <ul className="flex flex-col items-center gap-2 text-lg sm:flex-row sm:justify-center sm:gap-0 sm:divide-x sm:divide-champagne/75 sm:[&>li]:px-5">
-          <ContactItem href={`tel:${bookingContact.phone.replace(/\s/g, "")}`}>
-            {bookingContact.phone}
-          </ContactItem>
-          <ContactItem href={`mailto:${bookingContact.email}`}>{bookingContact.email}</ContactItem>
-          <ContactItem href={bookingContact.licenceUrl}>
+        <address className="flex flex-col items-center gap-1 text-center text-lg not-italic text-ivory">
+          <a
+            href="https://wa.me/37122408040"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="WhatsApp +371 22 408 040"
+            className="inline-flex items-center gap-2 underline decoration-burgundy decoration-2 underline-offset-4 hover:text-white"
+          >
+            <span className="text-[#25D366]"><WhatsAppIcon /></span>
+            +371 22 408 040
+          </a>
+          <p className="inline-flex items-center gap-2">
+            <svg viewBox="0 0 24 24" className="h-5 w-5 text-champagne" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m4 7 8 6 8-6" />
+            </svg>
+            berro@berrotravel.com
+          </p>
+          <a href={bookingContact.licenceUrl} className="underline decoration-burgundy decoration-2 underline-offset-4 hover:text-white">
             {text.tourOperatorLicence} <span aria-hidden="true">↗</span>
-          </ContactItem>
-        </ul>
+          </a>
+        </address>
         {excursion.isActive && details?.closing && (
           <p className="mt-4 text-sm text-ivory/90">{pickLocalized(details.closing, locale)}</p>
         )}
@@ -282,16 +300,6 @@ function formatBookingDate(date: string, locale: Locale) {
   const parts = formatter.formatToParts(value);
   const get = (type: "day" | "month" | "year") => parts.find((part) => part.type === type)?.value;
   return `${get("day")}. ${get("month")} ${get("year")}`;
-}
-
-function ContactItem({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <li>
-      <a href={href} className="text-ivory underline decoration-burgundy decoration-2 underline-offset-4 hover:text-white">
-        {children}
-      </a>
-    </li>
-  );
 }
 
 function CheckIcon() {

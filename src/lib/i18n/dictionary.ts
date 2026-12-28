@@ -462,6 +462,7 @@ export const en = {
     openPlan: "click here",
     bookingBody: "To check availability or make a booking, contact us:",
     checkAvailability: "Check availability",
+    bookExcursion: "Book excursion",
     reserveSeat: "Reserve a seat",
     availabilityTitle: "Check availability",
     excursionLabel: "Excursion",
@@ -780,10 +781,10 @@ orderCalculation: { travel: "Travel time (minutes)", luggage: "Luggage loading (
     excursionFormRegion: "Regions",
     excursionFormRegionHint: "Select every country this trip covers (e.g. Latvia, Estonia, and Lithuania).",
     excursionFormRegionNone: "No region",
-    excursionFormPhotos: "Collage photos",
+    excursionFormPhotos: "Photos and videos",
     excursionFormPhotosHint:
-      "Add up to 4 photos. Use the arrows to rearrange them, click a photo to replace it, or select Remove to take it out.",
-    excursionFormUploadPhotos: "Upload photos",
+      "Add as many as you like. Videos: MP4 or WebM, up to 50 MB. Drag to change the order.",
+    excursionFormUploadPhotos: "Add files",
     excursionFormLogo: "Logo plate in the center",
     excursionFormLogoHint:
       "Listing alternates plates by position: even rows white, odd rows black. Preview both here.",
@@ -1448,6 +1449,7 @@ export const lv: Dictionary = {
     openPlan: "klikšķināt šeit",
     bookingBody: "Lai uzzinātu par pieejamību vai veiktu rezervāciju, sazinieties ar mums:",
     checkAvailability: "Rezervēt ekskursiju",
+    bookExcursion: "Rezervēt ekskursiju",
     reserveSeat: "Rezervēt vietu",
     availabilityTitle: "Rezervēt braucienu",
     excursionLabel: "Ekskursija",
@@ -1766,10 +1768,10 @@ orderCalculation: { travel: "Braukšanas laiks (minūtēs)", luggage: "Bagāžas
     excursionFormRegion: "Reģioni",
     excursionFormRegionHint: "Atzīmējiet visas valstis, kuras ietver šis brauciens (piemēram, Latvija, Igaunija un Lietuva).",
     excursionFormRegionNone: "Bez reģiona",
-    excursionFormPhotos: "Kolāžas bildes",
+    excursionFormPhotos: "Foto un video",
     excursionFormPhotosHint:
-      "Pievienojiet līdz 4 bildēm. Izmantojiet bultiņas, lai mainītu secību, klikšķiniet uz bildes, lai to nomainītu, vai izvēlieties Noņemt.",
-    excursionFormUploadPhotos: "Augšupielādēt bildes",
+      "Pievienojiet neierobežotu skaitu. Video: MP4 vai WebM, līdz 50 MB. Velciet, lai mainītu secību.",
+    excursionFormUploadPhotos: "Pievienot failus",
     excursionFormLogo: "Logotipa plāksne vidū",
     excursionFormLogoHint:
       "Sarakstā plāksnes mijas pēc pozīcijas: pāra rindas — balta, nepāra — melna. Šeit varat apskatīt abas.",

@@ -111,12 +111,13 @@ export async function submitQuoteOrderFromFormData(
     if (!excursion) {
       return { ok: false, error: dictionaries[locale].excursions.excursionUnavailable };
     }
-    if (isPastTravelDate(excursion.plannedDate, minimum)) {
-      return { ok: false, error: dictionaries[locale].hero.pastTravelDate };
-    }
     input.excursionSlug = excursion.slug;
     input.excursionTitle = pickLocalizedText(excursion.title, locale);
-    const departure = excursion.plannedDate || input.departure;
+    // The customer may change the planned date in the booking form.
+    const departure = input.departure || excursion.plannedDate || undefined;
+    if (isPastTravelDate(departure, minimum)) {
+      return { ok: false, error: dictionaries[locale].hero.pastTravelDate };
+    }
     const plan = await readExcursionPlan(excursion, departure, locale);
     orderInput = applyExcursionPlan({ ...input, departure }, plan);
   }

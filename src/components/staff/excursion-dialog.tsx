@@ -8,18 +8,17 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { EXCURSION_VIDEO_MAX_BYTES, EXCURSION_VIDEO_TYPES } from "@/lib/excursions/video";
+import { excursionMedia, isUploadedVideoUrl } from "@/lib/excursions/video";
 import {
-  createExcursionVideoUpload,
   saveManagedExcursion,
   translateManagedExcursion,
   type ExcursionActionState,
 } from "@/actions/excursions";
+import { DateTimeField } from "@/components/landing/datetime-field";
 import {
-  ExcursionCollagePhotos,
-  type ExcursionCollagePhotoLabels,
-} from "@/components/staff/excursion-collage-photos";
-import type { FleetPhotoDraft } from "@/components/staff/fleet-photo-manager";
+  ExcursionMediaManager,
+  type ExcursionMediaLabels,
+} from "@/components/staff/excursion-media-manager";
 import { excursionRegions, type ExcursionRegion } from "@/lib/content/excursions";
 import {
   excursionTextFields,
@@ -56,10 +55,6 @@ export type ExcursionDialogLabels = {
   duration: string;
   durationHint: string;
   videoUrl: string;
-  videoFile: string;
-  videoFileHint: string;
-  videoUploading: string;
-  videoUploadFailed: string;
   registrationOpen: string;
   plannedDate: string;
   region: string;
@@ -71,7 +66,7 @@ export type ExcursionDialogLabels = {
   regionBelgium: string;
   regionBaltics: string;
   regionGermany: string;
-} & ExcursionCollagePhotoLabels;
+} & ExcursionMediaLabels;
 
 type ExcursionDialogProps = {
   excursion: ManagedExcursion | null;
@@ -82,14 +77,7 @@ type ExcursionDialogProps = {
 
 const initialState: ExcursionActionState = {};
 
-function photosFromExcursion(excursion: ManagedExcursion | null): FleetPhotoDraft[] {
-  if (!excursion?.images.length) return [];
-  return [...new Set(excursion.images)].map((src, index) => ({
-    id: `existing-${index}-${src}`,
-    preview: src,
-    src,
-  }));
-}
+
 
 /** Exact locale value for editing (no cross-locale fallback). */
 function fieldLocaleValue(value: Localized | string | null | undefined, locale: Locale): string {
@@ -129,39 +117,10 @@ const textareaClass =
   "w-full resize-y rounded-lg border border-line bg-card px-3 py-2 text-sm text-ivory outline-none";
 
 export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionDialogProps) {
-  const [photos, setPhotos] = useState<FleetPhotoDraft[]>(() => photosFromExcursion(excursion));
+  const [media, setMedia] = useState(() => excursion ? excursionMedia(excursion) : []);
   const logoVariant: ExcursionLogoVariant = excursion?.logoVariant ?? "dark";
   const [state, formAction, pending] = useActionState(saveManagedExcursion, initialState);
-  const [clientError, setClientError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [videoUrl, setVideoUrl] = useState(excursion?.videoUrl ?? "");
-  const [videoUploading, setVideoUploading] = useState(false);
-  const [videoError, setVideoError] = useState("");
-
-  async function uploadVideo(input: HTMLInputElement) {
-    const file = input.files?.[0];
-    if (!file) return;
-    setVideoError("");
-    if (!EXCURSION_VIDEO_TYPES.includes(file.type) || file.size > EXCURSION_VIDEO_MAX_BYTES) {
-      setVideoError(labels.videoFileHint);
-    } else {
-      setVideoUploading(true);
-      try {
-        const target = await createExcursionVideoUpload(file.type, file.size);
-        if ("error" in target) {
-          setVideoError(target.error);
-        } else {
-          const response = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-          if (response.ok) setVideoUrl(target.publicUrl);
-          else setVideoError(labels.videoUploadFailed);
-        }
-      } catch {
-        setVideoError(labels.videoUploadFailed);
-      }
-      setVideoUploading(false);
-    }
-    input.value = "";
-  }
   const [translating, setTranslating] = useState(false);
   const [removeDocument, setRemoveDocument] = useState(false);
   const [translationFeedback, setTranslationFeedback] = useState<{ message: string; error: boolean } | null>(null);
@@ -240,60 +199,17 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
     }
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (translating || uploading || pending) return;
-    setClientError(null);
 
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-
-    formData.delete("photos");
-    formData.delete("photoSlots");
-    formData.delete("existingPhotos");
+    const formData = new FormData(event.currentTarget);
     formData.set("logoVariant", logoVariant);
-
-    setUploading(true);
-    try {
-      const uploadResults = await Promise.all(
-        photos.map(async (photo) => {
-          if (photo.src && !photo.file) return photo.src;
-          if (!photo.file) return null;
-          const uploadData = new FormData();
-          uploadData.append("photo", photo.file);
-          const response = await fetch("/api/staff/excursion-photo", {
-            method: "POST",
-            body: uploadData,
-          });
-          const payload = (await response.json().catch(() => null)) as
-            | { ok?: boolean; url?: string; error?: string }
-            | null;
-          if (!response.ok || !payload?.ok || !payload.url) {
-            throw new Error(payload?.error ?? labels.photosHint);
-          }
-          return payload.url;
-        }),
-      );
-
-      const resolvedUrls = uploadResults.filter((url): url is string => Boolean(url));
-      if (resolvedUrls.length !== photos.length) {
-        setClientError(labels.photosHint);
-        return;
-      }
-
-      for (const url of resolvedUrls) {
-        formData.append("photoSlots", url);
-        formData.append("existingPhotos", url);
-      }
-
-      startTransition(() => {
-        formAction(formData);
-      });
-    } catch (error) {
-      setClientError(error instanceof Error ? error.message : labels.photosHint);
-    } finally {
-      setUploading(false);
-    }
+    // Photos first matters only for the cover, which skips videos by itself.
+    for (const url of media) formData.append("media", url);
+    startTransition(() => {
+      formAction(formData);
+    });
   }
 
   const regionLabels: Record<ExcursionRegion, string> = {
@@ -466,80 +382,77 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
             )}
           </div>
 
-          <Field label={labels.price} hint={labels.priceHint}>
-            <input
-              name="price"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="1"
-              defaultValue={excursion?.price ?? ""}
-              placeholder="249"
-              className={inputClass}
-            />
-          </Field>
-
-          <Field label={labels.duration} hint={labels.durationHint}>
-            <input
-              name="durationDays"
-              type="number"
-              inputMode="numeric"
-              min="1"
-              step="1"
-              defaultValue={excursion?.durationDays ?? ""}
-              placeholder="3"
-              className={inputClass}
-            />
-          </Field>
+          <div className="grid grid-cols-2 items-start gap-3">
+            <Field label={labels.duration} hint={labels.durationHint}>
+              <input
+                name="durationDays"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                defaultValue={excursion?.durationDays ?? ""}
+                placeholder="3"
+                className={inputClass}
+              />
+            </Field>
+            <Field label={labels.price} hint={labels.priceHint}>
+              <input
+                name="price"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="1"
+                defaultValue={excursion?.price ?? ""}
+                className={inputClass}
+              />
+            </Field>
+          </div>
 
           <Field label={labels.videoUrl}>
             <input
               name="videoUrl"
               type="url"
               placeholder="https://www.youtube.com/watch?v=…"
-              value={videoUrl}
-              onChange={(event) => setVideoUrl(event.target.value)}
+              defaultValue={isUploadedVideoUrl(excursion?.videoUrl) ? "" : excursion?.videoUrl ?? ""}
               className={inputClass}
             />
           </Field>
           {excursion?.videoUrl && <input type="hidden" name="hadVideo" value="1" />}
 
-          <Field label={labels.videoFile} hint={labels.videoFileHint}>
-            <input
-              type="file"
-              accept={EXCURSION_VIDEO_TYPES.join(",")}
-              disabled={videoUploading || pending}
-              onChange={(event) => uploadVideo(event.currentTarget)}
-              className="text-sm text-mist"
-            />
-          </Field>
-          {videoUploading && <p role="status" className="text-sm text-mist">{labels.videoUploading}</p>}
-          {videoError && <p role="alert" className="text-sm text-staff-danger">{videoError}</p>}
 
-          <label className="flex items-center gap-2 text-sm text-ivory">
-            <input
-              type="checkbox"
-              name="isActive"
-              checked={registrationOpen}
-              onChange={(event) => setRegistrationOpen(event.target.checked)}
-              className="size-4 accent-burgundy"
-            />
-            {labels.registrationOpen}
-          </label>
-
-          {registrationOpen ? (
-            <Field label={labels.plannedDate}>
+          <div className="grid grid-cols-2 items-end gap-3">
+            <label className="flex h-10 items-center gap-2 text-sm text-ivory">
               <input
-                type="date"
-                name="plannedDate"
-                value={plannedDate}
-                onChange={(event) => setPlannedDate(event.target.value)}
-                className={inputClass}
+                type="checkbox"
+                name="isActive"
+                checked={registrationOpen}
+                onChange={(event) => setRegistrationOpen(event.target.checked)}
+                className="size-4 accent-burgundy"
               />
-            </Field>
-          ) : (
-            <input type="hidden" name="plannedDate" value={plannedDate} />
-          )}
+              {labels.registrationOpen}
+            </label>
+            {registrationOpen ? (
+              <div className="flex min-w-0 items-end gap-1">
+                <DateTimeField
+                  dateOnly
+                  appearance="dark"
+                  label={labels.plannedDate}
+                  labelClassName="flex-1 text-ivory"
+                  name="plannedDate"
+                  value={plannedDate}
+                  onChange={setPlannedDate}
+                />
+                {plannedDate && (
+                  <button type="button" onClick={() => setPlannedDate("")} aria-label={`${labels.removePhoto}: ${labels.plannedDate}`}
+                    title={labels.removePhoto} className="grid h-10 w-8 shrink-0 place-items-center text-lg text-mist hover:text-ivory">
+                    ×
+                  </button>
+                )}
+              </div>
+            ) : (
+              <input type="hidden" name="plannedDate" value={plannedDate} />
+            )}
+          </div>
 
           <fieldset className="grid gap-1.5">
             <legend className="text-[11px] font-medium tracking-wide text-ivory">
@@ -565,21 +478,22 @@ export function ExcursionDialog({ excursion, mode, labels, onClose }: ExcursionD
             <span className="text-[11px] font-normal text-mist">{labels.regionHint}</span>
           </fieldset>
 
-          <ExcursionCollagePhotos
-            photos={photos}
-            onPhotosChange={setPhotos}
+          <ExcursionMediaManager
+            media={media}
+            onChange={setMedia}
+            onBusyChange={setUploading}
             labels={labels}
           />
 
-          {clientError || state.error ? (
+          {state.error ? (
             <p role="alert" className="text-xs text-staff-danger">
-              {clientError ?? state.error}
+              {state.error}
             </p>
           ) : null}
 
           <button
             type="submit"
-            disabled={pending || uploading || translating || videoUploading}
+            disabled={pending || uploading || translating}
             className="mt-1 inline-flex h-11 w-full items-center justify-center rounded-lg bg-burgundy px-4 text-sm font-semibold text-staff-on-accent hover:bg-burgundy-deep disabled:opacity-60"
           >
             {pending || uploading ? labels.saving : labels.save}

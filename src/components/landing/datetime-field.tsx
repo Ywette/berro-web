@@ -24,6 +24,8 @@ type DateTimeInputProps = {
   placeholder?: string;
   suggestion?: { value: string; confirmLabel: string; pending?: boolean };
   dateOnlyLabel?: string;
+  /** Calendar without a time column; choosing a day sets the value. */
+  dateOnly?: boolean;
   minuteStep?: 1 | 5;
   appearance?: "light" | "dark";
   squareCorners?: boolean;
@@ -76,6 +78,7 @@ export function DateTimeInput({
   placeholder = "—",
   suggestion,
   dateOnlyLabel,
+  dateOnly = false,
   minuteStep = 5,
   appearance = "light",
   squareCorners = false,
@@ -139,7 +142,7 @@ export function DateTimeInput({
       const rect = rootRef.current?.getBoundingClientRect();
       if (!rect) return;
       const narrow = window.innerWidth < 640;
-      const width = narrow ? Math.min(320, window.innerWidth - 16) : 420;
+      const width = narrow || dateOnly ? Math.min(320, window.innerWidth - 16) : 420;
       const popoverHeight = (narrow ? 360 : 320) + (dateOnlyLabel ? 36 : 0);
       // Fixed inside <dialog> is relative to the dialog, not the viewport.
       const origin = dialog
@@ -163,7 +166,7 @@ export function DateTimeInput({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, dateOnlyLabel]);
+  }, [open, dateOnlyLabel, dateOnly]);
 
   useEffect(() => {
     if (!open) return;
@@ -193,6 +196,10 @@ export function DateTimeInput({
   function chooseDay(year: number, month: number, day: number) {
     if (isDisabledDay(year, month, day)) return;
     setDraftDate({ year, month, day });
+    if (dateOnly) {
+      onChange(toValue(year, month, day, "00", "00").slice(0, 10));
+      setOpen(false);
+    }
   }
 
   function isDisabledTime(hour: string, minute: string) {
@@ -265,7 +272,7 @@ export function DateTimeInput({
               role="dialog"
               aria-label={ariaLabel}
               style={{ top: coords.top, left: coords.left }}
-              className={`popup-enter-panel fixed z-[10000] w-[min(100vw-1rem,20rem)] border border-chrome-control bg-card p-2.5 shadow-2xl sm:w-[min(100vw-2rem,26.25rem)] sm:p-3 ${squareCorners ? "request-form" : "rounded-xl"}`}
+              className={`popup-enter-panel fixed z-[10000] w-[min(100vw-1rem,20rem)] border border-chrome-control bg-card p-2.5 shadow-2xl sm:p-3 ${dateOnly ? "" : "sm:w-[min(100vw-2rem,26.25rem)]"} ${squareCorners ? "request-form" : "rounded-xl"}`}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
             >
@@ -281,55 +288,57 @@ export function DateTimeInput({
                   isDayDisabled={(day) => isDisabledDay(viewYear, viewMonth, day)}
                 />
 
-                <div className="flex w-full shrink-0 flex-col border-t border-chrome-line pt-2 sm:w-[7.25rem] sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
-                  <p className="mb-2 text-[11px] text-mist">
-                    {draftDate
-                      ? `${String(draftDate.day).padStart(2, "0")}-${String(draftDate.month).padStart(2, "0")}-${draftDate.year}`
-                      : "—"}
-                  </p>
-                  <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
-                    <div className="min-h-0">
-                      <p className="mb-1 text-[10px] tracking-wide text-mist uppercase">HH</p>
-                      <div className="max-h-[8.5rem] overflow-y-auto rounded-md border border-chrome-line sm:max-h-[13.5rem]">
-                        {HOURS.map((hour) => (
-                          <button
-                            key={hour}
-                            type="button"
-                            disabled={isDisabledTime(hour, minuteOptions[minuteOptions.length - 1])}
-                            onClick={() => setDraftHour(hour)}
-                            className={`block w-full px-1.5 py-1 text-center text-xs ${
-                              draftHour === hour
-                                ? "bg-burgundy text-white"
-                                : "text-ivory hover:bg-chrome-hover"
-                            } disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            {hour}
-                          </button>
-                        ))}
+                {!dateOnly && (
+                  <div className="flex w-full shrink-0 flex-col border-t border-chrome-line pt-2 sm:w-[7.25rem] sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+                    <p className="mb-2 text-[11px] text-mist">
+                      {draftDate
+                        ? `${String(draftDate.day).padStart(2, "0")}-${String(draftDate.month).padStart(2, "0")}-${draftDate.year}`
+                        : "—"}
+                    </p>
+                    <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
+                      <div className="min-h-0">
+                        <p className="mb-1 text-[10px] tracking-wide text-mist uppercase">HH</p>
+                        <div className="max-h-[8.5rem] overflow-y-auto rounded-md border border-chrome-line sm:max-h-[13.5rem]">
+                          {HOURS.map((hour) => (
+                            <button
+                              key={hour}
+                              type="button"
+                              disabled={isDisabledTime(hour, minuteOptions[minuteOptions.length - 1])}
+                              onClick={() => setDraftHour(hour)}
+                              className={`block w-full px-1.5 py-1 text-center text-xs ${
+                                draftHour === hour
+                                  ? "bg-burgundy text-white"
+                                  : "text-ivory hover:bg-chrome-hover"
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              {hour}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <div className="min-h-0">
-                      <p className="mb-1 text-[10px] tracking-wide text-mist uppercase">MM</p>
-                      <div className="max-h-[8.5rem] overflow-y-auto rounded-md border border-chrome-line sm:max-h-[13.5rem]">
-                        {minuteOptions.map((minute) => (
-                          <button
-                            key={minute}
-                            type="button"
-                            disabled={isDisabledTime(draftHour, minute)}
-                            onClick={() => chooseMinute(minute)}
-                            className={`block w-full px-1.5 py-1 text-center text-xs ${
-                              draftMinute === minute
-                                ? "bg-burgundy text-white"
-                                : "text-ivory hover:bg-chrome-hover"
-                            } disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            {minute}
-                          </button>
-                        ))}
+                      <div className="min-h-0">
+                        <p className="mb-1 text-[10px] tracking-wide text-mist uppercase">MM</p>
+                        <div className="max-h-[8.5rem] overflow-y-auto rounded-md border border-chrome-line sm:max-h-[13.5rem]">
+                          {minuteOptions.map((minute) => (
+                            <button
+                              key={minute}
+                              type="button"
+                              disabled={isDisabledTime(draftHour, minute)}
+                              onClick={() => chooseMinute(minute)}
+                              className={`block w-full px-1.5 py-1 text-center text-xs ${
+                                draftMinute === minute
+                                  ? "bg-burgundy text-white"
+                                  : "text-ivory hover:bg-chrome-hover"
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              {minute}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
               {dateOnlyLabel && (
                 <div className="mt-2 flex justify-end">

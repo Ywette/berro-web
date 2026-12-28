@@ -452,6 +452,7 @@ export const ru: Dictionary = {
     openPlan: "нажмите здесь",
     bookingBody: "Чтобы проверить доступность или забронировать, свяжитесь с нами:",
     checkAvailability: "Проверить доступность",
+    bookExcursion: "Забронировать экскурсию",
     reserveSeat: "Забронировать место",
     availabilityTitle: "Проверить доступность",
     excursionLabel: "Экскурсия",
@@ -771,10 +772,10 @@ orderCalculation: { travel: "Время в пути (минуты)", luggage: "�
     excursionFormRegion: "Регионы",
     excursionFormRegionHint: "Отметьте все страны, которые охватывает поездка (например, Латвия, Эстония и Литва).",
     excursionFormRegionNone: "Без региона",
-    excursionFormPhotos: "Фото коллажа",
+    excursionFormPhotos: "Фото и видео",
     excursionFormPhotosHint:
-      "Добавьте до 4 фото. Используйте стрелки для изменения порядка, нажмите на фото для замены или выберите «Удалить».",
-    excursionFormUploadPhotos: "Загрузить фото",
+      "Добавляйте сколько угодно. Видео: MP4 или WebM, до 50 МБ. Перетаскивайте, чтобы изменить порядок.",
+    excursionFormUploadPhotos: "Добавить файлы",
     excursionFormLogo: "Пластина логотипа в центре",
     excursionFormLogoHint:
       "В списке пластины чередуются: чётные ряды — белая, нечётные — чёрная. Здесь можно посмотреть обе.",

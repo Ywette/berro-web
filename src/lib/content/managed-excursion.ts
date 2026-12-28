@@ -1,3 +1,5 @@
+import { isPastTravelDate } from "@/lib/orders/arrival-time";
+import { isVideoMedia } from "@/lib/excursions/video";
 import {
   parseExcursionRegions,
   type ExcursionRegion,
@@ -10,7 +12,6 @@ import {
   pickLocalizedText,
 } from "@/lib/i18n/localized-content";
 
-export const EXCURSION_COLLAGE_PHOTO_COUNT = 4;
 export const excursionTextLimits = { title: 160, route: 200, details: 8000 } as const;
 export const excursionTextFields = ["title", "route", "details"] as const;
 
@@ -34,7 +35,7 @@ export type ManagedExcursion = {
   id: string;
   slug: string;
   title: Localized;
-  /** Up to four cover photos. */
+  /** Photos and videos, in the order staff arranged them. */
   images: string[];
   logoVariant: ExcursionLogoVariant;
   route: Localized;
@@ -62,6 +63,11 @@ export function parseExcursionPlannedDate(value: unknown): string | null {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
 }
 
+/** The planned date, unless it has already passed. */
+export function upcomingExcursionDate(excursion: Pick<ManagedExcursion, "plannedDate">) {
+  return isPastTravelDate(excursion.plannedDate) ? null : excursion.plannedDate ?? null;
+}
+
 export function parseExcursionPrice(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const amount = typeof value === "number" ? value : Number(value);
@@ -81,11 +87,7 @@ export function isExcursionLogoVariant(value: unknown): value is ExcursionLogoVa
 }
 
 export function excursionCoverImage(excursion: Pick<ManagedExcursion, "images">): string {
-  return excursion.images[0] ?? "";
-}
-
-export function hasExcursionCollage(images: string[]): boolean {
-  return images.length >= EXCURSION_COLLAGE_PHOTO_COUNT;
+  return excursion.images.find((url) => !isVideoMedia(url)) ?? "";
 }
 
 export function normalizeManagedExcursion(raw: unknown): ManagedExcursion | null {
@@ -101,7 +103,7 @@ export function normalizeManagedExcursion(raw: unknown): ManagedExcursion | null
     : [];
   const legacyImage = typeof item.image === "string" && item.image ? item.image : "";
   const images =
-    fromArray.length > 0 ? fromArray.slice(0, EXCURSION_COLLAGE_PHOTO_COUNT) : legacyImage ? [legacyImage] : [];
+    fromArray.length > 0 ? fromArray : legacyImage ? [legacyImage] : [];
 
   return {
     id,

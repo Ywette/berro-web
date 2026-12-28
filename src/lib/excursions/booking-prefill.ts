@@ -8,6 +8,8 @@ export type ExcursionQuoteOption = {
   teaser?: string;
   destination?: string;
   durationDays?: number | null;
+  /** Duration as shown to visitors, see formatExcursionDuration. */
+  duration?: string;
   plannedDate?: string | null;
 };
 

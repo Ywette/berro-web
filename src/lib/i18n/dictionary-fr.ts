@@ -452,6 +452,7 @@ export const fr: Dictionary = {
     openPlan: "cliquez ici",
     bookingBody: "Pour vérifier la disponibilité ou réserver, contactez-nous :",
     checkAvailability: "Vérifier la disponibilité",
+    bookExcursion: "Réserver l’excursion",
     reserveSeat: "Réserver une place",
     availabilityTitle: "Vérifier la disponibilité",
     excursionLabel: "Excursion",
@@ -771,10 +772,10 @@ orderCalculation: { travel: "Temps de trajet (minutes)", luggage: "Chargement de
     excursionFormRegion: "Régions",
     excursionFormRegionHint: "Cochez tous les pays couverts par ce voyage (p. ex. Lettonie, Estonie et Lituanie).",
     excursionFormRegionNone: "Sans région",
-    excursionFormPhotos: "Photos du collage",
+    excursionFormPhotos: "Photos et vidéos",
     excursionFormPhotosHint:
-      "Ajoutez jusqu’à 4 photos. Utilisez les flèches pour les déplacer, cliquez sur une photo pour la remplacer ou sélectionnez Retirer.",
-    excursionFormUploadPhotos: "Téléverser des photos",
+      "Ajoutez-en autant que vous voulez. Vidéos : MP4 ou WebM, 50 Mo maximum. Faites glisser pour changer l’ordre.",
+    excursionFormUploadPhotos: "Ajouter des fichiers",
     excursionFormLogo: "Plaque logo au centre",
     excursionFormLogoHint:
       "Dans la liste, les plaques alternent : rangs pairs blancs, impairs noirs. Prévisualisez les deux ici.",

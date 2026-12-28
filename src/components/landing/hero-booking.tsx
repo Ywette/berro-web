@@ -173,6 +173,7 @@ export type HeroBookingPrefill = {
   excursionSlug?: string;
   excursionTitle?: string;
   durationDays?: number | null;
+  duration?: string;
   plannedDate?: string | null;
 };
 
@@ -243,7 +244,6 @@ export function HeroBooking({
     selectedExcursion?.title ?? prefill?.excursionTitle ?? "";
   const excursionDurationDays =
     selectedExcursion?.durationDays ?? prefill?.durationDays ?? null;
-  const excursionDate = selectedExcursion?.plannedDate ?? prefill?.plannedDate ?? null;
   const quoteStops: QuoteStop[] = draft.stops.filter((stop) => stop.place.trim() || stop.duration || stop.withoutLocation).map((stop) => ({
     ...createStop(stop.place.trim() || dictionary.hero.pauseWithoutLocation,
       stop.duration === "" ? undefined : Number(stop.duration.replace(",", ".")) * 60, stop.id),
@@ -516,7 +516,7 @@ export function HeroBooking({
       pickupPlace: draft.pickupPlace,
       dropoffPlace: draft.dropoffPlace,
       dropoff: catalogReturn ? resolvedPickup : resolvedDropoff,
-      departure: excursionDate || draft.departureAt || undefined,
+      departure: draft.departureAt || undefined,
       returnAt: needsReturn
         ? draft.returnAt || derivedEnd || undefined
         : draft.arrivalAt || derivedEnd || undefined,
@@ -539,7 +539,7 @@ export function HeroBooking({
     if (count < 1 || count > BUS_MAX_PASSENGERS) {
       errors.add("passengers");
     }
-    const departure = excursionDate || draft.departureAt;
+    const departure = draft.departureAt;
     const minimum = rigaTravelMinimum();
     if (!departure || isPastTravelDate(departure, minimum)) errors.add("departureAt");
 
@@ -610,7 +610,7 @@ export function HeroBooking({
   const stopsExpanded = draft.stops.length > 0;
   const formReady = !routePending && !recalculatedEnd && collectErrors().size === 0;
   const travelMinimum = rigaTravelMinimum();
-  const pastTravelDate = isPastTravelDate(excursionDate || draft.departureAt, travelMinimum) ||
+  const pastTravelDate = isPastTravelDate(draft.departureAt, travelMinimum) ||
     (!isExcursionOrder && isPastTravelDate(draft.tripMode === "roundTrip" ? returnAt : arrivalAt, travelMinimum));
 
   const fieldClass = (bad = false) =>
@@ -854,44 +854,33 @@ export function HeroBooking({
           <div
             className={`relative z-20 mt-2.5 grid grid-cols-1 gap-2 overflow-visible px-0 py-1.5 sm:grid-cols-2 sm:px-2.5 sm:py-2.5 ${readingPlan ? "pointer-events-none select-none" : ""}`}
           >
-            {excursionDate ? (
-              <div className="flex min-h-9 items-center rounded-full border border-white/18 bg-white/10 px-3.5 text-xs text-ivory/90 sm:min-h-10 sm:text-sm">
-                <span>
-                  {dictionary.hero.departureAt}:{" "}
-                  <time dateTime={excursionDate}>{formatDateTimeDisplay(excursionDate)}</time>
-                </span>
-              </div>
-            ) : (
-              <div className={invalid.has("departureAt") ? "relative z-40 overflow-visible" : ""}>
-                <DateTimeField
-                  squareCorners
-                  label={dictionary.hero.departureAt}
-                  value={draft.departureAt}
-                  futureOnly
-                  hideLabel
-                  invalid={invalid.has("departureAt")}
-                  className="h-9 rounded-full sm:h-10"
-                  onChange={(value) => {
-                    const endAt = returnAtFromDeparture(value, excursionDurationDays);
-                    patchDraft({
-                      departureAt: value,
-                      returnAt: draft.tripMode === "roundTrip" ? endAt : "",
-                      arrivalAt: draft.tripMode === "oneWay" ? endAt : "",
-                    });
-                    clearFieldError(setInvalid, "departureAt", "returnAt", "arrivalAt");
-                  }}
-                />
-              </div>
-            )}
+            <div className={invalid.has("departureAt") ? "relative z-40 overflow-visible" : ""}>
+              <DateTimeField
+                squareCorners
+                label={dictionary.hero.departureAt}
+                value={draft.departureAt}
+                futureOnly
+                hideLabel
+                invalid={invalid.has("departureAt")}
+                className="h-9 rounded-full sm:h-10"
+                onChange={(value) => {
+                  const endAt = returnAtFromDeparture(value, excursionDurationDays);
+                  patchDraft({
+                    departureAt: value,
+                    returnAt: draft.tripMode === "roundTrip" ? endAt : "",
+                    arrivalAt: draft.tripMode === "oneWay" ? endAt : "",
+                  });
+                  clearFieldError(setInvalid, "departureAt", "returnAt", "arrivalAt");
+                }}
+              />
+            </div>
             <div
               className="flex h-9 items-center rounded-full border border-white/18 bg-white/10 px-3.5 text-xs text-ivory/90 sm:h-10 sm:text-sm"
               aria-label={dictionary.excursions.durationLabel}
             >
               <span className="truncate">
                 {dictionary.excursions.durationLabel}:{" "}
-                {excursionDurationDays != null
-                  ? dictionary.excursions.days(excursionDurationDays)
-                  : dictionary.excursions.durationUnset}
+                {selectedExcursion?.duration ?? prefill?.duration ?? dictionary.excursions.durationUnset}
               </span>
             </div>
           </div>

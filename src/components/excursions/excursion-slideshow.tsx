@@ -24,7 +24,7 @@ export function ExcursionSlideshow({ images, locale }: { images: string[]; local
           className={`object-cover transition-opacity duration-[1100ms] motion-reduce:transition-none ${index === active ? "opacity-100" : "opacity-0"}`}
         />
       ))}
-      <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 rounded-full bg-black/55 px-1 text-white">
+      <div className="absolute bottom-3 left-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap justify-center rounded-full bg-black/55 px-1 text-white">
         {images.map((src, index) => (
           <button key={src} type="button" aria-label={`${photo} ${index + 1} / ${images.length}`}
             aria-current={index === active ? "true" : undefined}

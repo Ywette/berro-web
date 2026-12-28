@@ -2,6 +2,7 @@ import {
   normalizeManagedExcursion,
   type ManagedExcursion,
 } from "@/lib/content/managed-excursion";
+import { isPastTravelDate } from "@/lib/orders/arrival-time";
 import { readJsonFile, writeJsonFile } from "@/lib/data/json-file-store";
 import { excursionSeed } from "@/lib/excursions/seed";
 import { createServiceSupabaseClient } from "@/lib/supabase/server";
@@ -16,6 +17,13 @@ import {
 const STORE_FILE = "excursions.json";
 const TABLE = "excursions";
 
+/** Registration closes by itself once the planned date has passed. */
+function closeIfDeparted(excursion: ManagedExcursion): ManagedExcursion {
+  return excursion.isActive && isPastTravelDate(excursion.plannedDate)
+    ? { ...excursion, isActive: false }
+    : excursion;
+}
+
 async function readExcursionFileFallback(): Promise<ManagedExcursion[]> {
   const raw = await readJsonFile(STORE_FILE);
   if (!raw) return [...excursionSeed];
@@ -25,7 +33,8 @@ async function readExcursionFileFallback(): Promise<ManagedExcursion[]> {
     if (parsed.length === 0) return [...excursionSeed];
     const normalized = parsed
       .map(normalizeManagedExcursion)
-      .filter((item): item is ManagedExcursion => item !== null);
+      .filter((item): item is ManagedExcursion => item !== null)
+      .map(closeIfDeparted);
     return normalized.length > 0 ? normalized : [...excursionSeed];
   } catch {
     return [...excursionSeed];
@@ -48,7 +57,7 @@ export async function readExcursionStore(): Promise<ManagedExcursion[]> {
     .map((row) => ({ excursion: excursionFromRow(row), position: row.sort_order ?? Number.MAX_SAFE_INTEGER }))
     .sort((a, b) => a.position - b.position ||
       pickLocalizedText(a.excursion.title, "lv").localeCompare(pickLocalizedText(b.excursion.title, "lv"), "lv"))
-    .map(({ excursion }) => excursion);
+    .map(({ excursion }) => closeIfDeparted(excursion));
 }
 
 /** Saves the list order; `ids` run from first to last. */

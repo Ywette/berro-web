@@ -58,8 +58,6 @@ export async function ExcursionsBoard() {
         duration: labels.excursionFormDuration,
         durationHint: labels.excursionFormDurationHint,
         videoUrl: labels.fleetFormVideo,
-        videoFile: labels.excursionVideoFile,
-        videoFileHint: labels.excursionVideoFileHint,
         videoUploading: labels.excursionVideoUploading,
         videoUploadFailed: labels.excursionVideoUploadFailed,
         registrationOpen: dictionary.excursions.registrationOpen.replace(/\s*:\s*$/, ""),
@@ -78,11 +76,8 @@ export async function ExcursionsBoard() {
         photoSize: labels.excursionFormPhotoSize,
         upload: labels.excursionFormUploadPhotos,
         removePhoto: labels.fleetFormRemovePhoto,
-        moveUp: labels.excursionFormMovePhotoUp,
-        moveDown: labels.excursionFormMovePhotoDown,
         moveLeft: labels.excursionFormMovePhotoLeft,
         moveRight: labels.excursionFormMovePhotoRight,
-        preview: labels.excursionFormPreview,
         slot: labels.excursionFormSlot,
       }}
     />

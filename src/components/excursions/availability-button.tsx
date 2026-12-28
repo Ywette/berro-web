@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDictionary } from "@/components/i18n/locale-provider";
 import { HeroBooking, type HeroBookingPrefill } from "@/components/landing/hero-booking";
 import {
@@ -16,9 +16,11 @@ type AvailabilityButtonProps = {
   destination?: string;
   durationDays?: number | null;
   plannedDate?: string | null;
-  isRegistrationOpen: boolean;
   image: string;
   excursions: ExcursionQuoteOption[];
+  /** Trigger button styling and content; defaults to the large order button. */
+  className?: string;
+  children?: ReactNode;
 };
 
 function toPrefill(option: ExcursionQuoteOption): HeroBookingPrefill {
@@ -35,6 +37,7 @@ function toPrefill(option: ExcursionQuoteOption): HeroBookingPrefill {
     excursionSlug: built.excursionSlug,
     excursionTitle: built.excursionTitle,
     durationDays: built.durationDays,
+    duration: option.duration,
     plannedDate: built.plannedDate,
   };
 }
@@ -47,12 +50,16 @@ export function AvailabilityButton({
   destination,
   durationDays = null,
   plannedDate = null,
-  isRegistrationOpen,
   image,
   excursions,
+  className = "order-button text-base sm:text-xl",
+  children,
 }: AvailabilityButtonProps) {
   const dictionary = useDictionary();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  // The form is built on first use, so a long list does not mount one per card.
+  const [opened, setOpened] = useState(false);
   const options = useMemo<ExcursionQuoteOption[]>(() => {
     if (excursions.some((item) => item.slug === slug)) return excursions;
     return [{ slug, title, route, teaser, destination, durationDays, plannedDate }, ...excursions];
@@ -79,15 +86,18 @@ export function AvailabilityButton({
     <>
       <button
         type="button"
-        onClick={() => dialogRef.current?.showModal()}
-        className="order-button text-base sm:text-xl"
+        onClick={() => {
+          setOpened(true);
+          dialogRef.current?.showModal();
+        }}
+        className={className}
       >
-        {isRegistrationOpen ? dictionary.excursions.reserveSeat : dictionary.excursions.checkAvailability}
+        {children ?? dictionary.excursions.bookExcursion}
       </button>
 
       <dialog
         ref={dialogRef}
-        aria-labelledby="availability-title"
+        aria-labelledby={titleId}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
@@ -100,7 +110,7 @@ export function AvailabilityButton({
           <div className="min-h-[min(36rem,calc(100dvh-3rem))] bg-black/60 p-4 sm:min-h-[min(42rem,calc(100dvh-2.5rem))] sm:p-6">
             <div className="mb-4 flex items-start justify-between gap-3 px-1">
               <div className="min-w-0">
-                <h2 id="availability-title" className="font-serif text-2xl tracking-wide sm:text-3xl">
+                <h2 id={titleId} className="font-serif text-2xl tracking-wide sm:text-3xl">
                   {dictionary.excursions.availabilityTitle}
                 </h2>
                 <p className="mt-1 line-clamp-2 text-sm text-ivory/80">{selected.title}</p>
@@ -126,13 +136,13 @@ export function AvailabilityButton({
                 <div className="h-56 animate-pulse bg-white/10" aria-hidden="true" />
               }
             >
-              <HeroBooking
+              {opened && <HeroBooking
                 key={selected.slug}
                 prefill={prefill}
                 variant="panel"
                 excursionOptions={options}
                 onExcursionChange={setSelectedSlug}
-              />
+              />}
             </Suspense>
           </div>
         </div>
